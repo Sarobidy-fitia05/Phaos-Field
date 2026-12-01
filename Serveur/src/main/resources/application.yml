@@ -24,6 +24,10 @@ kobo:
   base-url: ${KOBO_BASE_URL:https://kf.kobotoolbox.org}
   token: ${KOBO_TOKEN}
   timeout-secondes: 30
+  synchro:
+    active: ${KOBO_SYNCHRO_ACTIVE:true}            # false pour couper la synchronisation automatique
+    intervalle-minutes: ${KOBO_SYNCHRO_MINUTES:15}
+    premier-delai-minutes: 1                       # premier passage 1 min après le démarrage
 
 management:
   endpoints:

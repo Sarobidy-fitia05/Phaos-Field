@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  * POST /api/imports/kobo/{uidFormulaire}           import des nouvelles soumissions
  * POST /api/imports/kobo/{uidFormulaire}?complet=true   relecture complète (les doublons sont ignorés)
  * GET  /api/imports/dernier                         état du dernier import
+ * GET  /api/imports?limite=10                       derniers imports (manuels et planifiés)
  */
 @RestController
 @RequestMapping("/api/imports")
@@ -33,6 +34,11 @@ public class ImportController {
                                                    @RequestParam(defaultValue = "false") boolean complet) {
         ResultatImport r = service.importer(uidFormulaire, complet, "manuel");
         return ResponseEntity.status("echec".equals(r.statut()) ? HttpStatus.BAD_GATEWAY : HttpStatus.OK).body(r);
+    }
+
+    @GetMapping
+    public java.util.List<Map<String, Object>> derniers(@RequestParam(defaultValue = "10") int limite) {
+        return service.derniersImports(limite);
     }
 
     @GetMapping("/dernier")

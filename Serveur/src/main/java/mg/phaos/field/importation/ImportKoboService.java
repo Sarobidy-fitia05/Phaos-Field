@@ -247,6 +247,13 @@ public class ImportKoboService {
         return v == null || v.length() <= max ? v : v.substring(0, max);
     }
 
+    /** Derniers imports, du plus récent au plus ancien (écran de suivi des synchronisations). */
+    public List<Map<String, Object>> derniersImports(int limite) {
+        return jdbc.queryForList("""
+                SELECT id_import, mode, date_debut, date_fin, statut, nb_recues, nb_nouvelles, nb_doublons, message_erreur
+                FROM phaos.import_kobo ORDER BY date_debut DESC LIMIT ?""", Math.max(1, Math.min(limite, 100)));
+    }
+
     /** Dernier import, pour l'écran de supervision (état de la dernière synchronisation). */
     public Map<String, Object> dernierImport() {
         List<Map<String, Object>> l = jdbc.queryForList("""
