@@ -1,1 +1,9 @@
-GET http://localhost:8080/api/referentiel
+### Ajouter une correction à une soumission
+POST http://localhost:8080/api/soumissions/{id}/rejeter
+Content-Type: application/json
+Accept: application/json
+
+{
+  "motif": "Point GPS à 2,4 km du site : collecte à refaire",
+  "auteur": "superviseur@phaos-field.test"
+}

@@ -51,6 +51,17 @@ FROM (VALUES
 ) AS v(nom, prenom, email, compte)
 ON CONFLICT DO NOTHING;
 
+-- Superviseur de la mission pilote (auteur des corrections et des validations, sans compte Kobo)
+INSERT INTO utilisateur (nom, prenom, email, nom_utilisateur_kobo, id_role_global)
+VALUES ('Superviseur', 'Test', 'superviseur@phaos-field.test', NULL, NULL)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO participer (id_utilisateur, id_mission, id_role)
+SELECT u.id_utilisateur, m.id_mission, r.id_role
+FROM utilisateur u, mission m, role r
+WHERE u.email = 'superviseur@phaos-field.test' AND m.code_mission = 'MIS-2026-001' AND r.code_role = 'SUPERVISEUR'
+ON CONFLICT DO NOTHING;
+
 INSERT INTO participer (id_utilisateur, id_mission, id_role)
 SELECT u.id_utilisateur, m.id_mission, r.id_role
 FROM utilisateur u, mission m, role r

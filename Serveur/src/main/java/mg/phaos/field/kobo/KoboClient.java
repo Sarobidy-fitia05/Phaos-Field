@@ -3,6 +3,8 @@ package mg.phaos.field.kobo;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -40,7 +42,8 @@ public class KoboClient {
 
     /**
      * Soumissions d'un formulaire, page par page (limit / start).
-     * Si "depuis" est fourni, seules les soumissions reçues par Kobo à partir de cette date sont lues.
+     * Si {@code depuis} est fourni, seules les soumissions reçues par Kobo à partir de cette date sont lues
+     * (filtre Kobo sur _submission_time). Le JSON est passé en variable d'URI pour être encodé correctement.
      */
     public List<JsonNode> soumissions(String uidFormulaire, String depuis) {
         final int limite = 500;
@@ -70,5 +73,23 @@ public class KoboClient {
             debut += limite;
         }
         return toutes;
+    }
+
+    /**
+     * Renvoie un statut de validation à Kobo, puis le relit (constat des tests T16 à T18 : la barre oblique
+     * finale est obligatoire, et une écriture doit être relue).
+     * @param uidStatut validation_status_approved | validation_status_not_approved | validation_status_on_hold
+     * @return l'uid du statut relu dans Kobo
+     */
+    public String changerStatutValidation(String uidFormulaire, long idKobo, String uidStatut) {
+        rest.patch()
+                .uri("/api/v2/assets/{uid}/data/{id}/validation_status/", uidFormulaire, idKobo)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("validation_status.uid", uidStatut))
+                .retrieve().toBodilessEntity();
+        JsonNode relu = rest.get()
+                .uri("/api/v2/assets/{uid}/data/{id}/validation_status/?format=json", uidFormulaire, idKobo)
+                .retrieve().body(JsonNode.class);
+        return relu == null ? null : relu.path("uid").asText(null);
     }
 }
