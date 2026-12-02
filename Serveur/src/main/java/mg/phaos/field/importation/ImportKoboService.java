@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import mg.phaos.field.controle.ControleService;
 import mg.phaos.field.kobo.KoboClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,12 +40,15 @@ public class ImportKoboService {
     private final TransactionTemplate tx;
     private final KoboClient kobo;
     private final ObjectMapper json;
+    private final ControleService controles;
 
-    public ImportKoboService(JdbcTemplate jdbc, TransactionTemplate tx, KoboClient kobo, ObjectMapper json) {
+    public ImportKoboService(JdbcTemplate jdbc, TransactionTemplate tx, KoboClient kobo, ObjectMapper json,
+                             ControleService controles) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.kobo = kobo;
         this.json = json;
+        this.controles = controles;
     }
 
     /** Formulaire absent de la table phaos.formulaire. */
@@ -58,7 +62,7 @@ public class ImportKoboService {
 
     public record ResultatImport(UUID idImport, String formulaire, String mode, String depuis, String statut,
                                  int recues, int nouvelles, int doublons, int rejetees,
-                                 List<Rejet> rejets, String message) {}
+                                 List<Rejet> rejets, int controlees, String message) {}
 
     /**
      * @param uidFormulaire uid de l'asset Kobo (ex. aG2X4e66sQZQC7LHNijRSg)
@@ -93,7 +97,7 @@ public class ImportKoboService {
             log.warn("Import {} : {}", idImport, msg);
             terminer(idImport, "echec", 0, 0, 0, msg);
             journaliser(idImport, "echec", Map.of("formulaire", uidFormulaire, "erreur", msg));
-            return new ResultatImport(idImport, uidFormulaire, mode, depuis, "echec", 0, 0, 0, 0, List.of(), msg);
+            return new ResultatImport(idImport, uidFormulaire, mode, depuis, "echec", 0, 0, 0, 0, List.of(), 0, msg);
         }
 
         int nouvelles = 0, doublons = 0;
@@ -130,8 +134,16 @@ public class ImportKoboService {
         log.info("Import {} : {} reçues, {} nouvelles, {} doublons, {} rejetées",
                 idImport, recues.size(), nouvelles, doublons, rejets.size());
 
+        // Process P1, étapes 6 et 7 : contrôle automatique des soumissions encore « collecte ».
+        int controlees = 0;
+        try {
+            controlees = controles.controlerEnAttente().size();
+        } catch (Exception e) {
+            log.warn("Contrôle automatique après l'import {} impossible : {}", idImport, e.getMessage());
+        }
+
         return new ResultatImport(idImport, uidFormulaire, mode, depuis, "succes",
-                recues.size(), nouvelles, doublons, rejets.size(), rejets, message);
+                recues.size(), nouvelles, doublons, rejets.size(), rejets, controlees, message);
     }
 
     /** Enregistre une soumission. Renvoie "nouvelle", "doublon" ou le motif du rejet. */

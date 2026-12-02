@@ -97,7 +97,7 @@ public record SoumissionKobo(
     }
 
     /** Valeur d'une question, qu'elle soit à la racine ("code_site") ou dans un groupe ("identification/code_site"). */
-    static String champ(JsonNode s, String question) {
+    public static String champ(JsonNode s, String question) {
         String direct = texte(s, question);
         if (direct != null) {
             return direct;
