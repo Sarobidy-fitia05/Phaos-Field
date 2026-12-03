@@ -62,6 +62,8 @@ function dialogue(titre, html, action) {
   $('#dlgT').textContent = titre;
   $('#dlgB').innerHTML = html;
   $('#dlgE').hidden = true;
+  $('#dlgOk').textContent = 'Confirmer';
+  $('#dlgX').hidden = false;
   enAttente = action;
   $('#dlg').classList.add('on');
   setTimeout(() => { const f = $('#dlgB').querySelector('input,textarea,select'); if (f) f.focus(); }, 0);
@@ -139,10 +141,10 @@ async function synchroniser() {
 const filtres = {mission: '', site: '', statut: '', enqueteur: '', du: '', au: '', page: 0};
 function tableSoumissions(elements, complet) {
   if (!elements.length) return '<p class="vide">Aucune soumission.</p>';
-  return `<div class="scroll"><table><thead><tr><th>Référence</th><th>Mission</th><th>Site</th>${complet ? '<th>Unité</th><th>Formulaire</th>' : ''}<th>Enquêteur</th><th>Fin de saisie</th>${complet ? '<th>Réception</th>' : ''}<th class="num">Anomalies</th><th>Statut</th></tr></thead><tbody>
+  return `<div class="scroll"><table><thead><tr><th>Référence</th>${complet ? '<th>Mission</th>' : ''}<th>Site</th>${complet ? '<th>Unité</th><th>Formulaire</th>' : ''}<th>Enquêteur</th><th>Fin de saisie</th>${complet ? '<th>Réception</th>' : ''}<th class="num">Anomalies</th><th>Statut</th></tr></thead><tbody>
   ${elements.map(s => `<tr class="row" tabindex="0" data-id="${esc(s.id)}">
-    <td class="ref">${esc(s.reference)}</td><td class="nw">${esc(s.mission)}</td>
-    <td>${esc(s.site)}<span class="sub">${esc(s.site_nom)}</span></td>
+    <td class="ref">${esc(s.reference)}</td>${complet ? `<td class="nw">${esc(s.mission)}</td>` : ''}
+    <td class="nw">${esc(s.site)}${complet ? `<span class="sub">${esc(s.site_nom)}</span>` : ''}</td>
     ${complet ? `<td>${esc(s.unite || '—')}</td><td>${esc(s.formulaire)}<span class="sub">${esc(s.version)}</span></td>` : ''}
     <td>${esc(s.enqueteur)}</td><td class="num">${dt(s.date_fin_saisie)}</td>
     ${complet ? `<td class="num">${dt(s.date_reception)}</td>` : ''}
@@ -314,8 +316,55 @@ async function vueImports() {
   </tbody></table></div></section>`;
 }
 
+// ---------- mon compte ----------
+async function vueMonCompte() {
+  return `<div class="head"><div><h1>Mon compte</h1><p>${esc(moi.nom || '')} · ${esc(moi.email)} · ${esc(moi.roles.join(', ').toLowerCase())}</p></div></div>
+  ${moi.doitChangerMotDePasse ? '<p class="alerte"><b>Mot de passe temporaire :</b> choisissez votre propre mot de passe pour continuer. Personne d\'autre ne le connaîtra.</p>' : ''}
+  <section class="pan"><h2>Changer mon mot de passe</h2>
+    <form id="formMdp" class="form1" novalidate>
+      <label>Mot de passe actuel<input type="password" name="actuel" autocomplete="current-password" required></label>
+      <label>Nouveau mot de passe (10 caractères minimum)<input type="password" name="nouveau" autocomplete="new-password" minlength="10" required></label>
+      <label>Confirmer le nouveau mot de passe<input type="password" name="confirmation" autocomplete="new-password" required></label>
+      <p class="erreur" id="mdpErreur" hidden></p>
+      <div class="actions"><button type="submit" class="pri">Enregistrer</button></div>
+    </form></section>`;
+}
+
+// ---------- administration des utilisateurs (ADMIN) ----------
+const ROLES = ['ADMIN', 'DATA_MANAGER', 'CHEF_MISSION', 'SUPERVISEUR', 'DIRECTION', 'ANALYSTE', 'ENQUETEUR'];
+const LIB_ROLE = {ADMIN: 'Administrateur', DATA_MANAGER: 'Data manager', CHEF_MISSION: 'Chef de mission', SUPERVISEUR: 'Superviseur',
+  DIRECTION: 'Direction', ANALYSTE: 'Analyste', ENQUETEUR: 'Enquêteur (KoboCollect)'};
+let utilisateurs = [];
+async function vueUtilisateurs() {
+  if (!moi.roles.includes('ADMIN')) return '<div class="pan"><h2>Accès réservé</h2><p>Cette page est réservée aux administrateurs.</p></div>';
+  utilisateurs = await api('/api/admin/utilisateurs');
+  return `<div class="head"><div><h1>Utilisateurs</h1><p>${utilisateurs.filter(u => u.statut === 'actif').length} compte(s) actif(s). Un compte n'est jamais supprimé : il est désactivé, et son historique reste lisible.</p></div>
+    <div class="actions"><button class="pri" id="nouvelUtilisateur">Nouveau compte</button></div></div>
+  <section class="pan"><div class="scroll"><table><thead><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Compte Kobo</th><th>Connexion</th><th>Statut</th><th>Actions</th></tr></thead><tbody>
+  ${utilisateurs.map((u, i) => `<tr><td><b>${esc(((u.prenom || '') + ' ' + u.nom).trim())}</b></td><td>${esc(u.email)}</td>
+    <td>${esc(LIB_ROLE[u.role] || u.role || '—')}</td><td class="mono">${esc(u.compte_kobo || '—')}</td>
+    <td>${u.peut_se_connecter ? (u.doit_changer_mdp ? 'mot de passe temporaire' : 'oui') : 'non'}</td>
+    <td>${u.statut === 'actif' ? '<span class="st s-valide">Actif</span>' : '<span class="st s-collecte">Inactif</span>'}</td>
+    <td><div class="actions"><button class="petit" data-u-role="${i}">Rôle</button>
+      ${u.role !== 'ENQUETEUR' ? `<button class="petit" data-u-mdp="${i}">Réinitialiser</button>` : ''}
+      <button class="petit ${u.statut === 'actif' ? 'dng' : ''}" data-u-statut="${i}">${u.statut === 'actif' ? 'Désactiver' : 'Réactiver'}</button></div></td></tr>`).join('')}
+  </tbody></table></div></section>
+  <p class="why">Le mot de passe temporaire n'est affiché qu'une fois : transmettez-le de vive voix ou par un canal sûr. L'utilisateur devra le changer à sa première connexion.</p>`;
+}
+function montrerSecret(titre, email, mdp) {
+  dialogue(titre, `<p>Compte : <b>${esc(email)}</b></p><p>Mot de passe temporaire, <b>affiché une seule fois</b> :</p>
+    <p class="secret">${esc(mdp)}</p><p class="why">Transmettez-le de vive voix ou par un canal sûr. Il devra être changé à la première connexion.</p>
+    <div class="actions"><button type="button" id="copierSecret">Copier</button></div>`, async () => { rendre(); });
+  $('#dlgOk').textContent = 'J\'ai transmis le mot de passe';
+  $('#dlgX').hidden = true;
+  const b = $('#copierSecret');
+  b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(mdp); toast('Copié'); } catch (e) { toast('Copie impossible : sélectionnez le texte', true); } });
+}
+
 // ---------- routage (#tableau, #soumissions, #soumission/<id>, #exports, #imports) ----------
 async function rendre() {
+  // Mot de passe temporaire : on reste sur « Mon compte » tant qu'il n'est pas changé
+  if (moi.doitChangerMotDePasse && location.hash !== '#mon-compte') { location.hash = 'mon-compte'; return; }
   const h = location.hash.slice(1) || 'tableau';
   const [vue, param] = h.split('/');
   document.querySelectorAll('nav a').forEach(a => {
@@ -328,6 +377,8 @@ async function rendre() {
     else if (vue === 'soumission' && param) html = await vueDetail(param);
     else if (vue === 'exports') html = await vueExports();
     else if (vue === 'imports') html = await vueImports();
+    else if (vue === 'utilisateurs') html = await vueUtilisateurs();
+    else if (vue === 'mon-compte') html = await vueMonCompte();
     else html = await vueTableau();
     app.innerHTML = html;
   } catch (e) {
@@ -350,6 +401,46 @@ app.addEventListener('click', async e => {
     if (t.dataset.page !== undefined) { filtres.page = Number(t.dataset.page); rendre(); return; }
     if (t.dataset.onglet) { detailEtat.onglet = t.dataset.onglet; rendre(); return; }
     if (t.id === 'exporter') { t.disabled = true; await exporter(); return; }
+
+    if (t.id === 'nouvelUtilisateur') {
+      dialogue('Nouveau compte', `
+        <label>Nom<input name="nom" required></label>
+        <label>Prénom<input name="prenom"></label>
+        <label>Email<input name="email" type="email" required></label>
+        <label>Rôle<select name="role">${ROLES.map(r => `<option value="${r}" ${r === 'SUPERVISEUR' ? 'selected' : ''}>${esc(LIB_ROLE[r])}</option>`).join('')}</select></label>
+        <label>Identifiant KoboCollect (obligatoire pour un enquêteur)<input name="compteKobo" placeholder="ex. phaos_enq03"></label>`,
+        async v => {
+          const r = await api('/api/admin/utilisateurs', {method: 'POST', body: {nom: v.nom, prenom: v.prenom, email: v.email, role: v.role, compteKobo: v.compteKobo}});
+          if (r.motDePasseTemporaire) setTimeout(() => montrerSecret('Compte créé', r.email, r.motDePasseTemporaire), 0);
+          else { toast('Enquêteur ajouté : ses soumissions seront acceptées à l\'import'); rendre(); }
+        });
+      return;
+    }
+    if (t.dataset.uRole !== undefined) {
+      const u = utilisateurs[Number(t.dataset.uRole)];
+      dialogue('Rôle de ' + u.email, `<label>Rôle<select name="role">${ROLES.map(r => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${esc(LIB_ROLE[r])}</option>`).join('')}</select></label>
+        <label>Identifiant KoboCollect<input name="compteKobo" value="${esc(u.compte_kobo || '')}"></label>`, async v => {
+        await api('/api/admin/utilisateurs/' + enc(u.id), {method: 'PUT', body: {role: v.role, compteKobo: v.compteKobo}});
+        toast('Compte mis à jour'); rendre();
+      });
+      return;
+    }
+    if (t.dataset.uStatut !== undefined) {
+      const u = utilisateurs[Number(t.dataset.uStatut)], actif = u.statut === 'actif';
+      dialogue((actif ? 'Désactiver ' : 'Réactiver ') + u.email, `<p>${actif ? 'La personne ne pourra plus se connecter. Son historique reste conservé.' : 'La personne pourra de nouveau se connecter.'}</p>`, async () => {
+        await api('/api/admin/utilisateurs/' + enc(u.id), {method: 'PUT', body: {statut: actif ? 'inactif' : 'actif'}});
+        toast(actif ? 'Compte désactivé' : 'Compte réactivé'); rendre();
+      });
+      return;
+    }
+    if (t.dataset.uMdp !== undefined) {
+      const u = utilisateurs[Number(t.dataset.uMdp)];
+      dialogue('Réinitialiser le mot de passe', `<p>Un nouveau mot de passe temporaire sera créé pour <b>${esc(u.email)}</b>. L'ancien ne fonctionnera plus.</p>`, async () => {
+        const r = await api('/api/admin/utilisateurs/' + enc(u.id) + '/reinitialiser', {method: 'POST'});
+        setTimeout(() => montrerSecret('Mot de passe réinitialisé', r.email, r.motDePasseTemporaire), 0);
+      });
+      return;
+    }
 
     const d = detailEtat.donnees;
     if (!d) return;
@@ -399,6 +490,19 @@ app.addEventListener('click', async e => {
     t.disabled = false;
   }
 });
+app.addEventListener('submit', async e => {
+  if (e.target.id !== 'formMdp') return;
+  e.preventDefault();
+  const f = new FormData(e.target), err = $('#mdpErreur');
+  err.hidden = true;
+  try {
+    if (f.get('nouveau') !== f.get('confirmation')) throw new Error('La confirmation ne correspond pas au nouveau mot de passe');
+    await api('/api/moi/mot-de-passe', {method: 'POST', body: {actuel: f.get('actuel'), nouveau: f.get('nouveau')}});
+    moi.doitChangerMotDePasse = false;
+    toast('Mot de passe changé');
+    location.hash = 'tableau';
+  } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+});
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.row')) e.target.click(); });
 app.addEventListener('change', e => {
   const t = e.target;
@@ -421,6 +525,7 @@ window.addEventListener('hashchange', rendre);
 api('/api/moi').then(m => {
   moi = m;
   $('#moi').textContent = (m.nom || m.email) + (m.roles.length ? ' · ' + m.roles.join(', ').toLowerCase() : '');
+  $('#navAdmin').hidden = !m.roles.includes('ADMIN');
   rendre();
 }).catch(() => { /* 401 : redirection déjà faite */ });
 })();

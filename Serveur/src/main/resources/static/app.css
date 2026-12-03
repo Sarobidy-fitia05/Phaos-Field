@@ -1,7 +1,7 @@
 /* PHAOS FIELD – interface de supervision (MVP).
    Couleurs de la charte PHAOS : jaune #F9C11D et orange #F27821 (principales), violet nuit #241C2D (complémentaire).
-   L'orange sert aux fonds (boutons) avec un texte #241C2D ; pour du texte orange sur blanc, on prend la teinte
-   foncée #B4530F (contraste suffisant). Rouge et vert restent réservés au sens : anomalie / rejet, validé. */
+   Seules ces 3 couleurs portent l'identité. Le texte posé sur le jaune ou l'orange est en #241C2D (lisible).
+   Rouge et vert restent réservés au sens : anomalie / rejet, validé. */
 :root{color-scheme:light;--jaune:#F9C11D;--orange:#F27821;--orange-txt:#B4530F;--nuit:#241C2D;
   --bg:#F7F4EF;--ink:#241C2D;--mut:#6A6170;--pan:#fff;--rule:#E3DDE5;--brk:#C62E25;--ok:#2F6B3A;--warn:var(--orange-txt);--soft:#FBF7EC}
 *{box-sizing:border-box;min-width:0}
@@ -17,6 +17,7 @@ nav a{text-decoration:none;padding:9px 12px;border-radius:6px;font-size:14px}
 nav a:hover{background:rgba(255,255,255,.08)}
 nav a[aria-current]{background:var(--jaune);color:var(--nuit);font-weight:700}
 .moi{display:flex;align-items:center;gap:10px;font-size:13px}
+.moi a{color:#fff;text-decoration:none;border-bottom:1px dotted var(--jaune)}
 .moi button{background:transparent;color:#fff;border-color:#5B4F66}
 .moi button:hover{border-color:var(--jaune)}
 input,select,textarea{font:inherit;font-size:15px;background:var(--pan);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;min-height:40px}
@@ -45,10 +46,10 @@ tr.row{cursor:pointer}tr.row:hover td{background:var(--soft)}
 .sub{display:block;font-size:12.5px;color:var(--mut)}
 .mono{font-family:Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
 .st{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 9px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
-.s-collecte{color:var(--mut)}.s-a_verifier{color:var(--orange-txt);background:#FEF3D4}.s-corrige{color:#5B3C88}.s-valide{color:var(--ok)}.s-rejete{color:var(--brk)}
+.s-collecte{color:var(--mut)}.s-a_verifier{color:var(--nuit);background:var(--jaune);border-color:var(--jaune)}.s-corrige{color:var(--nuit);border-color:var(--orange);background:#FDE7D6}.s-valide{color:var(--ok)}.s-rejete{color:var(--brk)}
 .s-ouverte{color:var(--brk)}.s-resolue{color:var(--ok)}.s-ignoree{color:var(--mut)}
 .s-succes{color:var(--ok)}.s-echec{color:var(--brk)}.s-en_cours{color:var(--warn)}
-.g-majeure,.g-bloquante{color:var(--brk);font-weight:700}.g-mineure{color:var(--warn)}.g-info{color:var(--mut)}
+.g-majeure,.g-bloquante{color:var(--brk);font-weight:700}.g-mineure{color:var(--nuit);font-weight:600;box-shadow:inset 0 -3px 0 var(--orange)}.g-info{color:var(--mut)}
 .bad{color:var(--brk);font-weight:700}
 .filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:end}
 .filters label{display:grid;gap:3px;font-size:12.5px;color:var(--mut)}
@@ -84,3 +85,7 @@ dl.meta dt{font-size:12.5px;color:var(--mut)}dl.meta dd{margin:0;font-weight:600
 .vide{color:var(--mut);padding:14px 0}
 @media(max-width:640px){table{font-size:13px}th,td{padding:6px 4px}}
 .nw{white-space:nowrap}
+.secret{font-family:Consolas,monospace;font-size:20px;letter-spacing:.06em;background:var(--soft);border:2px dashed var(--orange);border-radius:8px;padding:10px 14px;text-align:center;user-select:all}
+.alerte{background:#FEF3D4;border-left:5px solid var(--jaune);padding:10px 14px;border-radius:6px;margin:0 0 16px}
+.form1{display:grid;gap:12px;max-width:460px}
+.form1 label{display:grid;gap:4px;font-size:14px}

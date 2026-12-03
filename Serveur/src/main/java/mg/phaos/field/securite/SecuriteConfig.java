@@ -30,6 +30,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>Mots de passe : hachés en BCrypt dans utilisateur.mot_de_passe_hash, jamais en clair.</li>
  *   <li>CSRF : jeton dans le cookie XSRF-TOKEN, renvoyé par l'interface dans l'en-tête X-XSRF-TOKEN.
  *       Les appels en HTTP Basic (en-tête Authorization) en sont dispensés : un navigateur ne les envoie pas seul.</li>
+ *   <li>Administration des comptes (/api/admin/**) : rôle ADMIN uniquement.</li>
  *   <li>Droits : lecture pour tout utilisateur connecté ; actions de supervision et imports pour
  *       ADMIN, DATA_MANAGER, CHEF_MISSION, SUPERVISEUR ; export en plus pour DIRECTION et ANALYSTE.</li>
  * </ul>
@@ -45,6 +46,7 @@ public class SecuriteConfig {
         http
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/login.html", "/app.css", "/favicon.ico", "/error", "/actuator/health").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/soumissions/*/corrections", "/api/soumissions/*/valider",
                         "/api/soumissions/*/rejeter", "/api/anomalies/**").hasAnyRole(SUPERVISION)
                 .requestMatchers(HttpMethod.POST, "/api/imports/**", "/api/controles/**").hasAnyRole(SUPERVISION)
