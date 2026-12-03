@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHAOS FIELD – Connexion</title>
+<link rel="stylesheet" href="app.css">
+<style>
+body{min-height:100vh;display:grid;place-items:center;background:var(--nuit);padding:16px}
+.carte-login{background:#fff;border-radius:12px;border-top:6px solid var(--jaune);padding:28px;width:min(400px,100%);display:grid;gap:14px}
+.carte-login h1{font-size:26px}.carte-login h1 span{color:var(--orange-txt)}
+.carte-login label{display:grid;gap:4px;font-size:14px}
+.carte-login button{justify-content:center;width:100%}
+.info{margin:0;font-size:13.5px;color:var(--mut)}
+</style>
+</head>
+<body>
+<form class="carte-login" method="post" action="/login">
+  <h1>PHAOS <span>FIELD</span></h1>
+  <p class="info">Supervision des collectes terrain</p>
+  <p class="erreur" id="erreur" hidden>Email ou mot de passe incorrect.</p>
+  <p class="info" id="deconnecte" hidden>Vous êtes déconnecté.</p>
+  <label>Email<input name="email" type="email" autocomplete="username" required autofocus></label>
+  <label>Mot de passe<input name="motdepasse" type="password" autocomplete="current-password" required></label>
+  <input type="hidden" name="_csrf" id="csrf">
+  <button type="submit" class="pri">Se connecter</button>
+</form>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.has('erreur')) document.getElementById('erreur').hidden = false;
+  if (q.has('deconnecte')) document.getElementById('deconnecte').hidden = false;
+  // Jeton CSRF déposé par le serveur dans le cookie XSRF-TOKEN
+  const m = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/);
+  document.getElementById('csrf').value = m ? decodeURIComponent(m[1]) : '';
+})();
+</script>
+</body>
+</html>

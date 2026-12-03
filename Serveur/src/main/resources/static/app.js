@@ -19,22 +19,24 @@ const MODIFIABLES = ['a_verifier', 'corrige'];
 const TZ = 'Indian/Antananarivo';
 const dt = v => v ? new Date(v).toLocaleString('fr-FR', {timeZone: TZ, day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '—';
 
-// ---------- auteur des actions (en attendant la connexion) ----------
-const auteurInput = $('#auteur');
-const lire = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
-const ecrire = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } };
-auteurInput.value = lire('phaos.auteur') || 'superviseur@phaos-field.test';
-auteurInput.addEventListener('change', () => ecrire('phaos.auteur', auteurInput.value.trim()));
-const auteur = () => auteurInput.value.trim();
+// ---------- utilisateur connecté ----------
+// Le serveur identifie l'auteur des actions par la session : rien à saisir ici.
+const cookie = n => { const m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]+)')); return m ? decodeURIComponent(m[1]) : ''; };
+const ROLES_SUPERVISION = ['ADMIN', 'DATA_MANAGER', 'CHEF_MISSION', 'SUPERVISEUR'];
+let moi = {email: '', nom: '', roles: []};
+const peutSuperviser = () => moi.roles.some(r => ROLES_SUPERVISION.includes(r));
 
 // ---------- appels à l'API ----------
 async function api(chemin, options = {}) {
-  const init = {method: options.method || 'GET', headers: {Accept: 'application/json'}};
+  const init = {method: options.method || 'GET', headers: {Accept: 'application/json'}, credentials: 'same-origin'};
+  if (init.method !== 'GET') init.headers['X-XSRF-TOKEN'] = cookie('XSRF-TOKEN');
   if (options.body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(options.body);
   }
   const r = await fetch(chemin, init);
+  if (r.status === 401) { location.href = '/login.html'; throw new Error('Session expirée : reconnectez-vous'); }
+  if (r.status === 403) throw new Error("Action non autorisée pour votre rôle");
   const texte = await r.text();
   let data = null;
   try { data = texte ? JSON.parse(texte) : null; } catch (e) { data = texte; }
@@ -139,7 +141,7 @@ function tableSoumissions(elements, complet) {
   if (!elements.length) return '<p class="vide">Aucune soumission.</p>';
   return `<div class="scroll"><table><thead><tr><th>Référence</th><th>Mission</th><th>Site</th>${complet ? '<th>Unité</th><th>Formulaire</th>' : ''}<th>Enquêteur</th><th>Fin de saisie</th>${complet ? '<th>Réception</th>' : ''}<th class="num">Anomalies</th><th>Statut</th></tr></thead><tbody>
   ${elements.map(s => `<tr class="row" tabindex="0" data-id="${esc(s.id)}">
-    <td class="ref">${esc(s.reference)}</td><td>${esc(s.mission)}</td>
+    <td class="ref">${esc(s.reference)}</td><td class="nw">${esc(s.mission)}</td>
     <td>${esc(s.site)}<span class="sub">${esc(s.site_nom)}</span></td>
     ${complet ? `<td>${esc(s.unite || '—')}</td><td>${esc(s.formulaire)}<span class="sub">${esc(s.version)}</span></td>` : ''}
     <td>${esc(s.enqueteur)}</td><td class="num">${dt(s.date_fin_saisie)}</td>
@@ -179,7 +181,7 @@ async function vueDetail(id) {
   const d = await api('/api/soumissions/' + enc(id));
   detailEtat.donnees = d;
   const s = d.soumission;
-  const modifiable = MODIFIABLES.includes(s.statut);
+  const modifiable = MODIFIABLES.includes(s.statut) && peutSuperviser();
   const ouv = d.anomalies.filter(a => a.statut === 'ouverte');
   const onglets = [['donnees', 'Données'], ['carte', 'Carte'], ['photos', `Photos (${d.medias.length})`],
     ['anomalies', `Anomalies (${ouv.length} ouverte${ouv.length > 1 ? 's' : ''})`], ['corrections', `Corrections (${d.corrections.length})`], ['historique', 'Historique']];
@@ -187,6 +189,7 @@ async function vueDetail(id) {
   if (s.statut === 'valide') actions = '<p class="lock">Validée et verrouillée : plus aucune modification possible.</p>';
   else if (s.statut === 'rejete') actions = '<p class="why">Rejetée : la collecte est à refaire.</p>';
   else if (s.statut === 'collecte') actions = '<p class="why">Pas encore contrôlée : lancez une synchronisation.</p>';
+  else if (!peutSuperviser()) actions = '<p class="why">Consultation seule pour votre rôle.</p>';
   else actions = `<div class="actions"><button class="pri" id="valider" ${ouv.length ? 'disabled' : ''}>Valider</button><button class="dng" id="rejeter">Rejeter</button></div>
     ${ouv.length ? `<p class="why">Validation impossible : ${ouv.length} anomalie(s) ouverte(s) (RG-05). Résolvez-les ou ignorez-les avec un motif.</p>` : ''}`;
   return `<p><a href="#soumissions">← Soumissions</a></p>
@@ -251,12 +254,12 @@ function carte(s) {
   const cx = W / 2, cy = H / 2, px = cx + dx * echelle, py = cy - dy * echelle;
   const hors = dist > rayon;
   return `<svg class="carte" viewBox="0 0 ${W} ${H}" role="img" aria-label="Position de la soumission par rapport au site">
-    <circle cx="${cx}" cy="${cy}" r="${rayon * echelle}" fill="rgba(22,20,18,.06)" stroke="#161412" stroke-dasharray="6 5"/>
-    <text x="${cx}" y="${cy + rayon * echelle + 18}" text-anchor="middle" font-size="13" fill="#5e5852">zone de ${rayon} m autour de ${esc(s.site)}</text>
-    <line x1="${cx}" y1="${cy}" x2="${px}" y2="${py}" stroke="#5e5852" stroke-width="1"/>
-    <circle cx="${cx}" cy="${cy}" r="5" fill="#161412"/>
-    <circle cx="${px}" cy="${py}" r="9" fill="${hors ? '#c8371e' : '#2f6b3a'}" stroke="#fff" stroke-width="3"/>
-    <text x="${Math.min(Math.max(px, 120), W - 120)}" y="${py - 16}" text-anchor="middle" font-size="14" font-weight="700" fill="${hors ? '#c8371e' : '#161412'}">${hors ? 'hors zone' : 'dans la zone'} : ${Math.round(dist)} m</text>
+    <circle cx="${cx}" cy="${cy}" r="${rayon * echelle}" fill="rgba(249,193,29,.18)" stroke="#241C2D" stroke-dasharray="6 5"/>
+    <text x="${cx}" y="${cy + rayon * echelle + 18}" text-anchor="middle" font-size="13" fill="#6A6170">zone de ${rayon} m autour de ${esc(s.site)}</text>
+    <line x1="${cx}" y1="${cy}" x2="${px}" y2="${py}" stroke="#6A6170" stroke-width="1"/>
+    <circle cx="${cx}" cy="${cy}" r="5" fill="#241C2D"/>
+    <circle cx="${px}" cy="${py}" r="9" fill="${hors ? '#C62E25' : '#2F6B3A'}" stroke="#fff" stroke-width="3"/>
+    <text x="${Math.min(Math.max(px, 120), W - 120)}" y="${py - 16}" text-anchor="middle" font-size="14" font-weight="700" fill="${hors ? '#C62E25' : '#241C2D'}">${hors ? 'hors zone' : 'dans la zone'} : ${Math.round(dist)} m</text>
   </svg><p class="why">Schéma sans fond de carte : centre du site ${esc(s.site)} et point GPS relevé (distance calculée par PostGIS : ${s.distance_site_m != null ? esc(s.distance_site_m) + ' m' : '—'}).</p>`;
 }
 
@@ -280,11 +283,12 @@ async function vueExports() {
     </tbody></table></div>` : '<p class="vide">Aucun export pour l\'instant.</p>'}</section></div>`;
 }
 async function exporter() {
-  if (!auteur()) { toast('Indiquez votre email dans « Connecté en tant que »', true); return; }
-  const q = new URLSearchParams({auteur: auteur()});
+  const q = new URLSearchParams();
   if (exportFiltres.mission) q.set('mission', exportFiltres.mission);
   if (exportFiltres.site) q.set('site', exportFiltres.site);
-  const r = await fetch('/api/exports/csv?' + q);
+  const r = await fetch('/api/exports/csv?' + q, {credentials: 'same-origin'});
+  if (r.status === 401) { location.href = '/login.html'; return; }
+  if (r.status === 403) throw new Error("Export non autorisé pour votre rôle");
   if (!r.ok) { let m = 'Erreur HTTP ' + r.status; try { m = (await r.json()).message || m; } catch (e) { /* corps non JSON */ } throw new Error(m); }
   const blob = await r.blob();
   const nom = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'PHAOS_FIELD_export.csv';
@@ -360,7 +364,7 @@ app.addEventListener('click', async e => {
         ${ouv.length ? `<label>Cette correction résout l'anomalie (facultatif)<select name="idAnomalie"><option value="">Aucune</option>${ouv.map(a => `<option value="${esc(a.id)}">${esc(a.code_regle)} – ${esc(a.regle)}</option>`).join('')}</select></label>` : ''}`,
         async v => {
           exigerMotif(v);
-          await api(`/api/soumissions/${enc(id)}/corrections`, {method: 'POST', body: {champ: x.champ, valeur: v.valeur, motif: v.motif, auteur: auteur(), idAnomalie: v.idAnomalie || null}});
+          await api(`/api/soumissions/${enc(id)}/corrections`, {method: 'POST', body: {champ: x.champ, valeur: v.valeur, motif: v.motif, idAnomalie: v.idAnomalie || null}});
           toast('Correction enregistrée : statut Corrigé'); rendre();
         });
       return;
@@ -370,7 +374,7 @@ app.addEventListener('click', async e => {
       const a = d.anomalies.find(x => x.id === idA);
       dialogue((resoudre ? 'Résoudre ' : 'Ignorer ') + a.code_regle, `<p>${esc(a.description)}</p>${champMotif()}`, async v => {
         exigerMotif(v);
-        await api(`/api/anomalies/${enc(idA)}/${resoudre ? 'resoudre' : 'ignorer'}`, {method: 'POST', body: {motif: v.motif, auteur: auteur()}});
+        await api(`/api/anomalies/${enc(idA)}/${resoudre ? 'resoudre' : 'ignorer'}`, {method: 'POST', body: {motif: v.motif}});
         toast('Anomalie ' + (resoudre ? 'résolue' : 'ignorée')); rendre();
       });
       return;
@@ -378,7 +382,7 @@ app.addEventListener('click', async e => {
     if (t.id === 'valider') {
       dialogue('Valider ' + d.soumission.reference, `<p>La soumission sera <b>verrouillée</b> et marquée « Approved » dans Kobo.</p>
         <label>Commentaire (facultatif)<textarea name="commentaire"></textarea></label>`, async v => {
-        const r = await api(`/api/soumissions/${enc(id)}/valider`, {method: 'POST', body: {commentaire: v.commentaire, auteur: auteur()}});
+        const r = await api(`/api/soumissions/${enc(id)}/valider`, {method: 'POST', body: {commentaire: v.commentaire}});
         toast(r.kobo === 'ok' ? 'Validée, et statut envoyé à Kobo' : 'Validée ; Kobo : ' + r.kobo, r.kobo !== 'ok'); rendre();
       });
       return;
@@ -386,7 +390,7 @@ app.addEventListener('click', async e => {
     if (t.id === 'rejeter') {
       dialogue('Rejeter ' + d.soumission.reference, `<p>L'enquêteur devra refaire la collecte. La soumission sera marquée « Not approved » dans Kobo.</p>${champMotif()}`, async v => {
         exigerMotif(v);
-        const r = await api(`/api/soumissions/${enc(id)}/rejeter`, {method: 'POST', body: {motif: v.motif, auteur: auteur()}});
+        const r = await api(`/api/soumissions/${enc(id)}/rejeter`, {method: 'POST', body: {motif: v.motif}});
         toast(r.kobo === 'ok' ? 'Rejetée, et statut envoyé à Kobo' : 'Rejetée ; Kobo : ' + r.kobo, r.kobo !== 'ok'); rendre();
       });
     }
@@ -405,10 +409,18 @@ app.addEventListener('input', e => {
   if (e.target.id === 'recherche') {
     detailEtat.recherche = e.target.value;
     const pos = e.target.selectionStart;
-    $('#onglet').innerHTML = onglet(detailEtat.donnees, MODIFIABLES.includes(detailEtat.donnees.soumission.statut));
+    $('#onglet').innerHTML = onglet(detailEtat.donnees, MODIFIABLES.includes(detailEtat.donnees.soumission.statut) && peutSuperviser());
     const r = $('#recherche'); r.focus(); r.setSelectionRange(pos, pos);
   }
 });
+$('#deco').addEventListener('click', async () => {
+  try { await fetch('/logout', {method: 'POST', credentials: 'same-origin', headers: {'X-XSRF-TOKEN': cookie('XSRF-TOKEN')}}); } catch (e) { /* on redirige quand même */ }
+  location.href = '/login.html?deconnecte';
+});
 window.addEventListener('hashchange', rendre);
-rendre();
+api('/api/moi').then(m => {
+  moi = m;
+  $('#moi').textContent = (m.nom || m.email) + (m.roles.length ? ' · ' + m.roles.join(', ').toLowerCase() : '');
+  rendre();
+}).catch(() => { /* 401 : redirection déjà faite */ });
 })();

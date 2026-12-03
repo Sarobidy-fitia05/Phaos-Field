@@ -9,6 +9,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * GET /api/exports/csv?mission=&site=&auteur=   télécharge le CSV des soumissions validées (et l'enregistre)
+ * GET /api/exports/csv?mission=&site=           télécharge le CSV des soumissions validées (et l'enregistre)
  * GET /api/exports                              journal des exports
  */
 @RestController
@@ -32,8 +33,9 @@ public class ExportController {
     @GetMapping("/csv")
     public ResponseEntity<byte[]> csv(@RequestParam(required = false) String mission,
                                       @RequestParam(required = false) String site,
-                                      @RequestParam(required = false) String auteur) {
-        FichierCsv f = service.exporterCsv(mission, site, auteur);
+                                      Authentication auth) {
+        // Le demandeur de l'export est l'utilisateur connecté
+        FichierCsv f = service.exporterCsv(mission, site, auth.getName());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(f.nom(), StandardCharsets.UTF_8).build().toString())
