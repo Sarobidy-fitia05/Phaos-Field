@@ -171,6 +171,8 @@ public class SoumissionLectureService {
                 SELECT DISTINCT e.nom_utilisateur_kobo AS code, e.nom, e.prenom
                 FROM phaos.utilisateur e JOIN phaos.soumission s ON s.id_enqueteur = e.id_utilisateur
                 ORDER BY 1"""));
+        r.put("formulaires", jdbc.queryForList(
+                "SELECT code_formulaire AS code, titre, uid_asset_kobo AS uid FROM phaos.formulaire ORDER BY code_formulaire"));
         r.put("statuts", List.of("collecte", "a_verifier", "corrige", "valide", "rejete"));
         return r;
     }

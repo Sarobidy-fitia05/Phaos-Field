@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PHAOS FIELD – Supervision</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">PHAOS <span>FIELD</span></div>
+  <nav aria-label="Navigation principale">
+    <a href="#tableau">Tableau de bord</a>
+    <a href="#soumissions">Soumissions</a>
+    <a href="#exports">Exports</a>
+    <a href="#imports">Imports et règles</a>
+  </nav>
+  <label class="auteur">Connecté en tant que
+    <input id="auteur" type="email" autocomplete="email" placeholder="email">
+  </label>
+</header>
+<main id="app"><p class="chargement">Chargement…</p></main>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <form id="dlgF" novalidate>
+    <h2 id="dlgT">Action</h2>
+    <div id="dlgB"></div>
+    <p class="erreur" id="dlgE" hidden></p>
+    <div class="actions">
+      <button type="submit" class="pri" id="dlgOk">Confirmer</button>
+      <button type="button" id="dlgX">Annuler</button>
+    </div>
+  </form>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

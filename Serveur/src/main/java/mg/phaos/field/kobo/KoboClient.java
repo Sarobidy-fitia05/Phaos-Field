@@ -1,10 +1,13 @@
 package mg.phaos.field.kobo;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -91,5 +94,20 @@ public class KoboClient {
                 .uri("/api/v2/assets/{uid}/data/{id}/validation_status/?format=json", uidFormulaire, idKobo)
                 .retrieve().body(JsonNode.class);
         return relu == null ? null : relu.path("uid").asText(null);
+    }
+
+    /**
+     * Télécharge une pièce jointe (photo) depuis son adresse Kobo (download_url), avec le jeton.
+     * Seules les adresses du serveur Kobo configuré sont acceptées.
+     */
+    public ResponseEntity<byte[]> telecharger(String url, String baseUrl) {
+        URI uri = URI.create(url);
+        URI base = URI.create(baseUrl);
+        if (uri.getHost() == null || !uri.getHost().equalsIgnoreCase(base.getHost())) {
+            throw new IllegalArgumentException("Adresse hors du serveur Kobo : " + uri.getHost());
+        }
+        return rest.get().uri(uri)
+                .headers(h -> h.set(HttpHeaders.ACCEPT, "*/*"))
+                .retrieve().toEntity(byte[].class);
     }
 }

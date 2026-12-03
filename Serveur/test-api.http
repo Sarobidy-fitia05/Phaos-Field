@@ -1,9 +1,1 @@
-### Ajouter une correction à une soumission
-POST http://localhost:8080/api/soumissions/{id}/rejeter
-Content-Type: application/json
-Accept: application/json
-
-{
-  "motif": "Point GPS à 2,4 km du site : collecte à refaire",
-  "auteur": "superviseur@phaos-field.test"
-}
+GET http://localhost:8080/api/exports/csv?mission=MIS-2026-001&auteur=superviseur@phaos-field.test
