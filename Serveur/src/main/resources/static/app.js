@@ -8,6 +8,7 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enc = encodeURIComponent;
+const initiales = nom => String(nom).split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join('') || '?';
 
 const LBL = {collecte:'Collecté', a_verifier:'À vérifier', corrige:'Corrigé', valide:'Validé', rejete:'Rejeté',
   ouverte:'Ouverte', resolue:'Résolue', ignoree:'Ignorée', succes:'Succès', echec:'Échec', en_cours:'En cours',
@@ -25,6 +26,8 @@ const cookie = n => { const m = document.cookie.match(new RegExp('(?:^|; )' + n 
 const ROLES_SUPERVISION = ['ADMIN', 'DATA_MANAGER', 'CHEF_MISSION', 'SUPERVISEUR'];
 let moi = {email: '', nom: '', roles: []};
 const peutSuperviser = () => moi.roles.some(r => ROLES_SUPERVISION.includes(r));
+const ROLES_PREPARATION = ['ADMIN', 'DATA_MANAGER', 'CHEF_MISSION'];
+const peutPreparer = () => moi.roles.some(r => ROLES_PREPARATION.includes(r));
 
 // ---------- appels à l'API ----------
 async function api(chemin, options = {}) {
@@ -90,6 +93,17 @@ $('#dlgF').addEventListener('submit', async e => {
 });
 
 // ---------- tableau de bord ----------
+// Barre « où en est le contrôle » : une part par statut, calculée sur les soumissions reçues
+const ORDRE_STATUTS = ['valide', 'corrige', 'a_verifier', 'collecte', 'rejete'];
+function barreAvancement(parStatut, total) {
+  if (!total) return '';
+  const parts = ORDRE_STATUTS.filter(s => parStatut[s]).map(s => ({statut: s, nombre: parStatut[s], pct: parStatut[s] / total * 100}));
+  return `<section class="pan"><h2>Avancement du contrôle</h2>
+    <div class="avancement" role="img" aria-label="${parts.map(p => `${LBL[p.statut]} ${p.nombre}`).join(', ')}">
+      ${parts.map(p => `<i class="c-${p.statut}" style="width:${p.pct.toFixed(2)}%" title="${esc(LBL[p.statut])} : ${p.nombre}"></i>`).join('')}</div>
+    <ul class="leg">${parts.map(p => `<li><span class="pt c-${p.statut}"></span>${esc(LBL[p.statut])} <b>${p.nombre}</b> (${Math.round(p.pct)} %)</li>`).join('')}</ul></section>`;
+}
+
 async function vueTableau() {
   const [bilan, imports, ref, file] = await Promise.all([
     api('/api/controles/bilan'), api('/api/imports?limite=5'), api('/api/referentiel'),
@@ -109,11 +123,12 @@ async function vueTableau() {
   <div class="kpis">
     <div class="kpi"><b>${total}</b><span>soumissions reçues</span></div>
     <div class="kpi"><b>${parStatut.a_verifier || 0}</b><span>à vérifier</span></div>
-    <div class="kpi"><b>${parStatut.corrige || 0}</b><span>corrigées</span></div>
+    <div class="kpi chaud"><b>${parStatut.corrige || 0}</b><span>corrigées</span></div>
     <div class="kpi alert"><b>${ouvertes}</b><span>anomalies ouvertes</span></div>
-    <div class="kpi"><b>${parStatut.valide || 0}</b><span>validées</span></div>
-    <div class="kpi"><b>${traitees ? Math.round((parStatut.valide || 0) / traitees * 100) + ' %' : '—'}</b><span>taux de validation (${parStatut.valide || 0} sur ${traitees} traitées)</span></div>
+    <div class="kpi ok"><b>${parStatut.valide || 0}</b><span>validées</span></div>
+    <div class="kpi fort"><b>${traitees ? Math.round((parStatut.valide || 0) / traitees * 100) + ' %' : '—'}</b><span>taux de validation (${parStatut.valide || 0} sur ${traitees} traitées)</span></div>
   </div>
+  ${barreAvancement(parStatut, total)}
   <div class="grid2">
     <section class="pan"><h2>File de vérification</h2>${tableSoumissions(file.elements, false)}</section>
     <section class="pan"><h2>Anomalies ouvertes par règle</h2>
@@ -141,14 +156,13 @@ async function synchroniser() {
 const filtres = {mission: '', site: '', statut: '', enqueteur: '', du: '', au: '', page: 0};
 function tableSoumissions(elements, complet) {
   if (!elements.length) return '<p class="vide">Aucune soumission.</p>';
-  return `<div class="scroll"><table><thead><tr><th>Référence</th>${complet ? '<th>Mission</th>' : ''}<th>Site</th>${complet ? '<th>Unité</th><th>Formulaire</th>' : ''}<th>Enquêteur</th><th>Fin de saisie</th>${complet ? '<th>Réception</th>' : ''}<th class="num">Anomalies</th><th>Statut</th></tr></thead><tbody>
+  return `<div class="scroll"><table><thead><tr><th>Référence</th><th>Statut</th>${complet ? '<th>Mission</th>' : ''}<th>Site</th>${complet ? '<th>Formulaire</th>' : ''}<th>Enquêteur</th><th>Fin de saisie</th><th class="num">Anomalies</th></tr></thead><tbody>
   ${elements.map(s => `<tr class="row" tabindex="0" data-id="${esc(s.id)}">
-    <td class="ref">${esc(s.reference)}</td>${complet ? `<td class="nw">${esc(s.mission)}</td>` : ''}
-    <td class="nw">${esc(s.site)}${complet ? `<span class="sub">${esc(s.site_nom)}</span>` : ''}</td>
-    ${complet ? `<td>${esc(s.unite || '—')}</td><td>${esc(s.formulaire)}<span class="sub">${esc(s.version)}</span></td>` : ''}
-    <td>${esc(s.enqueteur)}</td><td class="num">${dt(s.date_fin_saisie)}</td>
-    ${complet ? `<td class="num">${dt(s.date_reception)}</td>` : ''}
-    <td class="num ${Number(s.anomalies_ouvertes) ? 'bad' : ''}">${esc(s.anomalies_ouvertes)}</td><td>${st(s.statut)}</td></tr>`).join('')}
+    <td class="ref">${esc(s.reference)}</td><td>${st(s.statut)}</td>${complet ? `<td class="nw">${esc(s.mission)}</td>` : ''}
+    <td class="nw">${esc(s.site)}${complet ? `<span class="sub">${esc(s.site_nom)}${s.unite ? ' · ' + esc(s.unite) : ''}</span>` : ''}</td>
+    ${complet ? `<td>${esc(s.formulaire)}<span class="sub">${esc(s.version)}</span></td>` : ''}
+    <td>${esc(s.enqueteur)}</td><td class="nw">${dt(s.date_fin_saisie)}${complet ? `<span class="sub">reçue le ${dt(s.date_reception)}</span>` : ''}</td>
+    <td class="num ${Number(s.anomalies_ouvertes) ? 'bad' : ''}">${esc(s.anomalies_ouvertes)}</td></tr>`).join('')}
   </tbody></table></div>`;
 }
 async function vueSoumissions() {
@@ -178,6 +192,10 @@ async function vueSoumissions() {
 
 // ---------- détail d'une soumission ----------
 const detailEtat = {id: null, onglet: 'donnees', recherche: '', donnees: null};
+// Lien « Voir dans le Drive » : seulement une adresse Google Drive (jamais une adresse quelconque venant de la base)
+const lienDrive = url => /^https:\/\/drive\.google\.com\//.test(url || '')
+  ? `<a class="sub" href="${esc(url)}" target="_blank" rel="noopener">✓ Copiée dans le Drive</a>` : '';
+
 async function vueDetail(id) {
   if (detailEtat.id !== id) { detailEtat.id = id; detailEtat.onglet = 'donnees'; detailEtat.recherche = ''; }
   const d = await api('/api/soumissions/' + enc(id));
@@ -197,7 +215,7 @@ async function vueDetail(id) {
   return `<p><a href="#soumissions">← Soumissions</a></p>
   <div class="head"><div><h1>${esc(s.reference)} ${st(s.statut)}</h1>
     <p>${esc(s.mission)} · ${esc(s.site)} ${esc(s.site_nom)}${s.localite ? ', ' + esc(s.localite) : ''}${s.unite ? ' · unité ' + esc(s.unite) : ''}</p></div>
-    <div>${actions}</div></div>
+    <div class="decision">${actions}</div></div>
   <section class="pan"><dl class="meta">
     <div><dt>Formulaire</dt><dd>${esc(s.formulaire)} · ${esc(s.version)}</dd></div>
     <div><dt>Enquêteur</dt><dd>${esc(s.enqueteur)}</dd></div>
@@ -226,8 +244,8 @@ function onglet(d, modifiable) {
     case 'photos':
       return d.medias.length ? `<div class="photos">${d.medias.map(m => `<figure class="ph" style="margin:0">
         <a href="/api/medias/${esc(m.id)}" target="_blank" rel="noopener"><img loading="lazy" src="/api/medias/${esc(m.id)}" alt="${esc(m.champ)}"></a>
-        <p>${esc(m.champ.split('/').pop())}<span class="sub">${esc(m.nom_fichier)}</span></p></figure>`).join('')}</div>
-        <p class="why">Les photos restent sur le serveur Kobo ; PHAOS FIELD les affiche sans exposer le jeton.</p>` : '<p class="vide">Aucune photo pour cette soumission.</p>';
+        <p>${esc(m.champ.split('/').pop())}<span class="sub">${esc(m.nom_fichier)}</span>${lienDrive(m.lien_drive)}</p></figure>`).join('')}</div>
+        <p class="why">Les photos sont lues sur le serveur Kobo, sans exposer le jeton. Une fois la soumission validée, elles sont copiées dans le Google Drive de PHAOS.</p>` : '<p class="vide">Aucune photo pour cette soumission.</p>';
     case 'anomalies':
       return d.anomalies.length ? `<div class="scroll"><table><thead><tr><th>Règle</th><th>Description</th><th>Gravité</th><th>Statut</th><th>Détectée le</th>${modifiable ? '<th>Action</th>' : ''}</tr></thead><tbody>
       ${d.anomalies.map(a => `<tr><td><b>${esc(a.code_regle)}</b><span class="sub">${esc(a.regle)}</span></td><td>${esc(a.description)}</td><td>${grav(a.gravite)}</td><td>${st(a.statut)}</td><td class="num">${dt(a.date_detection)}</td>
@@ -277,23 +295,24 @@ async function vueExports() {
       <label>Site<select data-x="site"><option value="">Tous</option>${ref.sites.map(s => `<option ${exportFiltres.site === s.code ? 'selected' : ''}>${esc(s.code)}</option>`).join('')}</select></label>
     </div>
     <p><b>${valides.total}</b> soumission(s) validée(s) dans ce périmètre.</p>
-    <div class="actions"><button class="pri" id="exporter" ${valides.total ? '' : 'disabled'}>Télécharger le CSV</button></div>
-    <p class="why">Fichier CSV séparé par des points-virgules, encodé en UTF-8 : il s'ouvre directement dans Excel.</p></section>
+    <div class="actions"><button class="pri" data-exporter="csv" ${valides.total ? '' : 'disabled'}>Télécharger le CSV</button>
+      <button data-exporter="json" ${valides.total ? '' : 'disabled'}>Télécharger le JSON</button></div>
+    <p class="why">CSV : séparé par des points-virgules, encodé en UTF-8, il s'ouvre directement dans Excel. JSON : pour un autre logiciel.</p></section>
   <section class="pan"><h2>Journal des exports</h2>
     ${liste.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>Fichier</th><th class="num">Lignes</th><th>Par</th></tr></thead><tbody>
     ${liste.map(x => `<tr><td class="num">${dt(x.date_export)}</td><td class="mono">${esc(x.fichier)}</td><td class="num">${esc(x.nb_enregistrements)}</td><td>${esc(x.demandeur)}</td></tr>`).join('')}
     </tbody></table></div>` : '<p class="vide">Aucun export pour l\'instant.</p>'}</section></div>`;
 }
-async function exporter() {
+async function exporter(format) {
   const q = new URLSearchParams();
   if (exportFiltres.mission) q.set('mission', exportFiltres.mission);
   if (exportFiltres.site) q.set('site', exportFiltres.site);
-  const r = await fetch('/api/exports/csv?' + q, {credentials: 'same-origin'});
+  const r = await fetch('/api/exports/' + format + '?' + q, {credentials: 'same-origin'});
   if (r.status === 401) { location.href = '/login.html'; return; }
   if (r.status === 403) throw new Error("Export non autorisé pour votre rôle");
   if (!r.ok) { let m = 'Erreur HTTP ' + r.status; try { m = (await r.json()).message || m; } catch (e) { /* corps non JSON */ } throw new Error(m); }
   const blob = await r.blob();
-  const nom = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'PHAOS_FIELD_export.csv';
+  const nom = (/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'PHAOS_FIELD_export.' + format;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = decodeURIComponent(nom);
@@ -304,16 +323,226 @@ async function exporter() {
 }
 
 // ---------- imports et règles ----------
+// Panneau « Photos dans le Google Drive » de l'écran Imports et règles
+function panneauDrive(drive) {
+  if (!drive.actif) {
+    return `<section class="pan"><h2>Photos dans le Google Drive</h2>
+      <p class="vide">Archivage désactivé : l'administrateur doit configurer le Drive sur le serveur (GOOGLE_DRIVE_ACTIF).</p></section>`;
+  }
+  return `<section class="pan"><div class="head" style="margin-bottom:10px"><h2>Photos dans le Google Drive</h2>
+      ${peutSuperviser() ? '<button id="archiverDrive">Copier maintenant</button>' : ''}</div>
+    <div class="kpis"><div class="kpi ok"><b>${esc(drive.archivees)}</b><span>photos copiées</span></div>
+      <div class="kpi ${Number(drive.en_attente) ? 'chaud' : ''}"><b>${esc(drive.en_attente)}</b><span>en attente de copie</span></div></div>
+    <p class="why">Seules les photos des soumissions validées sont copiées, rangées par mission, site et soumission. Copie automatique toutes les 10 minutes.</p></section>`;
+}
+
 async function vueImports() {
-  const [imports, regles] = await Promise.all([api('/api/imports?limite=30'), api('/api/controles/regles')]);
+  const [imports, regles, formulaires, drive] = await Promise.all([api('/api/imports?limite=30'), api('/api/controles/regles'), api('/api/formulaires'), api('/api/drive')]);
   return `<div class="head"><div><h1>Imports Kobo et règles de contrôle</h1><p>La synchronisation automatique passe toutes les 15 minutes ; chaque import est tracé.</p></div>
     <div class="actions"><button id="synchro" class="pri">Synchroniser maintenant</button></div></div>
   <section class="pan"><h2>Derniers imports</h2><div class="scroll"><table><thead><tr><th>Début</th><th>Mode</th><th>Statut</th><th class="num">Reçues</th><th class="num">Nouvelles</th><th class="num">Doublons</th><th>Message</th></tr></thead><tbody>
   ${imports.map(i => `<tr><td class="num">${dt(i.date_debut)}</td><td>${esc(LBL[i.mode] || i.mode)}</td><td>${st(i.statut)}</td><td class="num">${esc(i.nb_recues)}</td><td class="num">${esc(i.nb_nouvelles)}</td><td class="num">${esc(i.nb_doublons)}</td><td>${esc(i.message_erreur || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="vide">Aucun import.</td></tr>'}
   </tbody></table></div></section>
+  <section class="pan"><div class="head" style="margin-bottom:10px"><h2>Formulaires Kobo suivis</h2>
+    ${peutPreparer() ? '<button id="nouveauFormulaire">Enregistrer un formulaire Kobo</button>' : ''}</div>
+    ${formulaires.length ? `<div class="scroll"><table><thead><tr><th>Code</th><th>Titre</th><th>uid Kobo</th><th class="num">Versions</th><th class="num">Soumissions</th></tr></thead><tbody>
+    ${formulaires.map(f => `<tr><td><b>${esc(f.code)}</b></td><td>${esc(f.titre)}</td><td class="mono">${esc(f.uid)}</td><td class="num">${esc(f.versions)}</td><td class="num">${esc(f.soumissions)}</td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="vide">Aucun formulaire enregistré : la synchronisation ne lit encore aucun formulaire.</p>'}
+    <p class="why">Le formulaire se conçoit et se déploie dans Kobo ; on l'enregistre ici pour que PHAOS FIELD importe ses soumissions et puisse l'affecter aux missions.</p></section>
+  ${panneauDrive(drive)}
   <section class="pan"><h2>Règles de contrôle</h2><div class="scroll"><table><thead><tr><th>Code</th><th>Règle</th><th>Type</th><th>Question</th><th>Paramètres</th><th>Gravité</th><th>Active</th></tr></thead><tbody>
   ${regles.map(r => `<tr><td><b>${esc(r.code_regle)}</b></td><td>${esc(r.libelle)}</td><td>${esc(r.type_controle)}</td><td class="mono">${esc(r.champ || '—')}</td><td class="mono">${esc(r.parametres || '')}</td><td>${grav(r.gravite)}</td><td>${r.active ? 'oui' : 'non'}</td></tr>`).join('')}
   </tbody></table></div></section>`;
+}
+
+// ---------- missions (process P4 « Préparer la mission ») ----------
+const LIB_TYPE_MEMBRE = {ENQUETEUR: 'Enquêteur', SUPERVISEUR: 'Superviseur', CHEF_MISSION: 'Chef de mission'};
+async function vueMissions() {
+  const missions = await api('/api/missions');
+  return `<div class="head"><div><h1>Missions</h1><p>${missions.length} mission(s). Une mission passe de « Planifiée » à « En cours » quand elle a un site, un enquêteur et un formulaire, puis à « Clôturée » quand toutes ses soumissions sont traitées.</p></div>
+    ${peutPreparer() ? '<div class="actions"><button id="nouveauProjet">Nouveau projet</button><button class="pri" id="nouvelleMission">Nouvelle mission</button></div>' : ''}</div>
+  <section class="pan">${missions.length ? `<div class="scroll"><table><thead><tr><th>Mission</th><th>Statut</th><th>Projet · zone</th><th>Période prévue</th><th>Terrain</th><th>Validées</th></tr></thead><tbody>
+  ${missions.map(m => `<tr class="row" tabindex="0" data-mission="${esc(m.id)}"><td class="ref">${esc(m.code)}<span class="sub">${esc(m.nom)}</span></td><td>${st(m.statut)}</td>
+    <td class="nw">${esc(m.projet)}<span class="sub">${esc(m.zone || '—')}</span></td>
+    <td class="nw">${jour(m.date_debut_prevue)}<span class="sub">au ${jour(m.date_fin_prevue)}</span></td>
+    <td>${esc(m.sites)} site(s) · ${esc(m.equipes)} équipe(s)<span class="sub">${esc(m.enqueteurs)} enquêteur(s) · formulaire : ${esc(m.formulaires || 'aucun')}</span></td>
+    <td>${progression(m.validees, m.soumissions)}</td></tr>`).join('')}
+  </tbody></table></div>` : '<p class="vide">Aucune mission : commencez par « Nouveau projet », puis « Nouvelle mission ».</p>'}</section>`;
+}
+// Mini-barre « validées / reçues »
+const progression = (fait, total) => { const n = Number(total) || 0, pct = n ? Math.round(Number(fait) / n * 100) : 0;
+  return `<span class="prog"><span class="prog-barre"><i style="width:${pct}%"></i></span><span class="nw">${esc(fait)} / ${esc(total)}</span></span>`; };
+const jour = v => v ? new Date(v + 'T00:00:00').toLocaleDateString('fr-FR') : '—';
+
+const missionEtat = {id: null, onglet: 'sites', dossier: null};
+async function vueMission(id) {
+  if (missionEtat.id !== id) { missionEtat.id = id; missionEtat.onglet = 'sites'; }
+  const d = await api('/api/missions/' + enc(id));
+  missionEtat.dossier = d;
+  const m = d.mission, modifiable = peutPreparer() && m.statut !== 'cloturee', p = d.preparation;
+  const pret = (n, txt) => `<li>${Number(n) ? '✓' : '✗'} ${txt}</li>`;
+  let actions = '';
+  if (peutPreparer() && m.statut === 'planifiee') actions = '<button class="pri" id="demarrerMission">Démarrer la mission</button>';
+  if (peutPreparer() && m.statut === 'en_cours') actions = '<button class="dng" id="cloturerMission">Clôturer la mission</button>';
+  if (modifiable) actions = '<button id="modifierMission">Modifier</button>' + actions;
+  const onglets = [['sites', `Sites (${d.sites.length})`], ['equipes', `Équipes (${d.equipes.length})`], ['formulaire', `Formulaire (${d.formulaires.filter(f => f.active).length})`],
+    ['participants', `Participants (${d.participants.length})`], ['avancement', 'Avancement']];
+  return `<p><a href="#missions">← Missions</a></p>
+  <div class="head"><div><h1>${esc(m.code)} ${st(m.statut)}</h1><p>${esc(m.nom)} · ${esc(m.projet)} ${esc(m.projet_nom)}${m.zone ? ' · ' + esc(m.zone) : ''} · du ${jour(m.date_debut_prevue)} au ${jour(m.date_fin_prevue)}</p></div>
+    <div class="actions">${actions}</div></div>
+  ${m.statut === 'planifiee' ? `<section class="pan"><h2>Préparation</h2><ul class="liste-prep">${pret(p.sites, 'au moins un site')}${pret(p.enqueteurs, 'au moins un enquêteur actif dans une équipe')}${pret(p.formulaires, 'un formulaire affecté')}</ul></section>` : ''}
+  ${m.objectif ? `<section class="pan"><h2>Objectif</h2><p>${esc(m.objectif)}</p></section>` : ''}
+  <section class="pan"><div class="tabs" role="tablist">${onglets.map(([k, l]) => `<button role="tab" aria-selected="${missionEtat.onglet === k}" data-onglet-mission="${k}">${l}</button>`).join('')}</div>
+  ${ongletMission(d, modifiable)}</section>`;
+}
+function ongletMission(d, modifiable) {
+  switch (missionEtat.onglet) {
+    case 'sites':
+      return `${modifiable ? '<div class="actions" style="margin-bottom:12px"><button id="rattacherSite">Rattacher un site existant</button><button id="nouveauSite">Nouveau site</button></div>' : ''}
+      ${d.sites.length ? `<div class="scroll"><table><thead><tr><th>Code</th><th>Nom</th><th>Localité</th><th>Région</th><th>Coordonnées du centre</th><th class="num">Soumissions</th></tr></thead><tbody>
+      ${d.sites.map(s => `<tr><td class="ref">${esc(s.code)}</td><td>${esc(s.nom)}</td><td>${esc(s.localite || '—')}</td><td>${esc(s.region || '—')}</td>
+        <td class="mono">${s.latitude != null ? esc(s.latitude) + ', ' + esc(s.longitude) : '<span class="bad">à renseigner</span>'}</td><td class="num">${esc(s.soumissions)}</td></tr>`).join('')}
+      </tbody></table></div><p class="why">Le centre du site sert au contrôle « point GPS hors zone ». L'enquêteur saisit le code du site dans le formulaire.</p>` : '<p class="vide">Aucun site rattaché.</p>'}`;
+    case 'equipes':
+      return `${modifiable ? '<div class="actions" style="margin-bottom:12px"><button id="nouvelleEquipe">Nouvelle équipe</button></div>' : ''}
+      ${d.equipes.length ? `<div class="grid2">${d.equipes.map((e, i) => `<div class="pan"><div class="head" style="margin-bottom:8px"><h3>${esc(e.code)} · ${esc(e.nom)}</h3>
+        ${modifiable ? `<button class="petit" data-equipe="${i}">Ajouter un membre</button>` : ''}</div>
+        ${e.membres.length ? `<ul class="membres">${e.membres.map(u => `<li><b>${esc(u.nom)}</b> <span class="sub">${esc(u.email)}${u.compte_kobo ? ' · Kobo : ' + esc(u.compte_kobo) : ''}${u.statut !== 'actif' ? ' · inactif' : ''}</span></li>`).join('')}</ul>` : '<p class="vide">Aucun membre.</p>'}</div>`).join('')}</div>` : '<p class="vide">Aucune équipe.</p>'}`;
+    case 'formulaire':
+      return `${modifiable ? '<div class="actions" style="margin-bottom:12px"><button id="affecterFormulaire">Affecter un formulaire</button></div>' : ''}
+      ${d.formulaires.length ? `<div class="scroll"><table><thead><tr><th>Formulaire</th><th>Titre</th><th>Version</th><th>Affecté le</th><th>Actif</th></tr></thead><tbody>
+      ${d.formulaires.map(f => `<tr><td class="ref">${esc(f.code)}</td><td>${esc(f.titre)}</td><td class="mono">${esc(f.version)}</td><td class="num">${jour(f.date_affectation)}</td><td>${f.active ? 'oui' : 'non'}</td></tr>`).join('')}
+      </tbody></table></div><p class="why">La version affectée est celle déployée dans Kobo au moment de l'affectation. À la clôture, les affectations sont désactivées.</p>` : '<p class="vide">Aucun formulaire affecté.</p>'}`;
+    case 'participants':
+      return d.participants.length ? `<div class="scroll"><table><thead><tr><th>Nom</th><th>Email</th><th>Compte Kobo</th><th>Rôle dans la mission</th><th>Depuis</th></tr></thead><tbody>
+      ${d.participants.map(u => `<tr><td>${esc(u.nom)}</td><td>${esc(u.email)}</td><td class="mono">${esc(u.compte_kobo || '—')}</td><td>${esc(LIB_TYPE_MEMBRE[u.role] || u.role)}</td><td class="num">${jour(u.date_affectation)}</td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="vide">Aucun participant : ajoutez des membres aux équipes.</p>';
+    case 'avancement': {
+      const total = d.avancement.reduce((a, x) => a + Number(x.nombre), 0);
+      return total ? `<div class="kpis">${d.avancement.map(x => `<div class="kpi"><b>${esc(x.nombre)}</b><span>${esc(LBL[x.statut] || x.statut)}</span></div>`).join('')}</div>
+        <p><a href="#soumissions" data-filtre-mission="${esc(d.mission.code)}">Voir les soumissions de la mission</a></p>` : '<p class="vide">Aucune soumission reçue pour cette mission.</p>';
+    }
+  }
+  return '';
+}
+const champsMission = (m = {}) => `
+  <label>Nom<input name="nom" value="${esc(m.nom || '')}" required></label>
+  <label>Type de mission<input name="typeMission" value="${esc(m.type_mission || 'Enquête environnementale')}" required></label>
+  <label>Zone<input name="zone" value="${esc(m.zone || '')}" placeholder="ex. Antananarivo"></label>
+  <label>Objectif<textarea name="objectif">${esc(m.objectif || '')}</textarea></label>
+  <label>Début prévu<input type="date" name="dateDebutPrevue" value="${esc(m.date_debut_prevue || '')}"></label>
+  <label>Fin prévue<input type="date" name="dateFinPrevue" value="${esc(m.date_fin_prevue || '')}"></label>`;
+const sansVide = v => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === '' ? null : x]));
+
+async function actionMission(t) {
+  if (t.dataset.mission) { location.hash = 'mission/' + t.dataset.mission; return true; }
+  if (t.dataset.ongletMission) { missionEtat.onglet = t.dataset.ongletMission; rendre(); return true; }
+  if (t.id === 'nouveauProjet') {
+    dialogue('Nouveau projet', `<label>Nom<input name="nom" required></label><label>Client<input name="client"></label>
+      <label>Type de projet<input name="typeProjet" placeholder="ex. Étude environnementale"></label>
+      <label>Début<input type="date" name="dateDebut"></label><label>Fin<input type="date" name="dateFin"></label>
+      <p class="why">Le code (PRJ-AAAA-NNN) est attribué automatiquement.</p>`, async v => {
+      const r = await api('/api/projets', {method: 'POST', body: sansVide(v)});
+      toast('Projet ' + r.code + ' créé'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'nouvelleMission') {
+    const projets = await api('/api/projets');
+    if (!projets.length) { toast('Créez d\'abord un projet', true); return true; }
+    dialogue('Nouvelle mission', `<label>Projet<select name="codeProjet">${projets.map(p => `<option value="${esc(p.code)}">${esc(p.code)} – ${esc(p.nom)}</option>`).join('')}</select></label>
+      ${champsMission()}<p class="why">Le code (MIS-AAAA-NNN) est attribué automatiquement. La mission est créée au statut « Planifiée ».</p>`, async v => {
+      const r = await api('/api/missions', {method: 'POST', body: sansVide(v)});
+      toast('Mission ' + r.code + ' créée'); location.hash = 'mission/' + r.id;
+    });
+    return true;
+  }
+  const d = missionEtat.dossier;
+  if (!d) return false;
+  const id = d.mission.id;
+  if (t.id === 'modifierMission') {
+    dialogue('Modifier ' + d.mission.code, champsMission(d.mission), async v => {
+      await api('/api/missions/' + enc(id), {method: 'PUT', body: sansVide(v)});
+      toast('Mission mise à jour'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'demarrerMission' || t.id === 'cloturerMission') {
+    const demarrer = t.id === 'demarrerMission';
+    dialogue((demarrer ? 'Démarrer ' : 'Clôturer ') + d.mission.code, `<p>${demarrer
+      ? 'La mission passe « En cours » : la collecte peut commencer.'
+      : 'La mission passe « Clôturée » : plus aucune modification, et le formulaire n\'est plus affecté. Toutes les soumissions doivent être validées ou rejetées.'}</p>`, async () => {
+      await api(`/api/missions/${enc(id)}/${demarrer ? 'demarrer' : 'cloturer'}`, {method: 'POST'});
+      toast(demarrer ? 'Mission démarrée' : 'Mission clôturée'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'rattacherSite') {
+    const sites = (await api('/api/sites?projet=' + enc(d.mission.projet))).filter(s => !d.sites.some(x => x.code === s.code));
+    if (!sites.length) { toast('Aucun autre site dans ce projet : créez-en un avec « Nouveau site »', true); return true; }
+    dialogue('Rattacher un site', `<label>Site<select name="codeSite">${sites.map(s => `<option value="${esc(s.code)}">${esc(s.code)} – ${esc(s.nom)}</option>`).join('')}</select></label>`, async v => {
+      await api(`/api/missions/${enc(id)}/sites`, {method: 'POST', body: {codeSite: v.codeSite}});
+      toast('Site rattaché'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'nouveauSite') {
+    dialogue('Nouveau site', `<label>Code (3 lettres de la ville + 3 chiffres)<input name="code" placeholder="ex. TMM-004" required></label>
+      <label>Nom<input name="nom" required></label><label>Type de site<input name="typeSite" placeholder="ex. Site urbain"></label>
+      <label>Localité<input name="localite"></label><label>Région<input name="region"></label>
+      <label>Latitude du centre<input name="latitude" inputmode="decimal" placeholder="ex. -18.9137"></label>
+      <label>Longitude du centre<input name="longitude" inputmode="decimal" placeholder="ex. 47.5361"></label>
+      <p class="why">Le site est créé dans le projet ${esc(d.mission.projet)} et rattaché à cette mission.</p>`, async v => {
+      const corps = sansVide(v);
+      corps.codeProjet = d.mission.projet;
+      corps.latitude = corps.latitude == null ? null : Number(String(corps.latitude).replace(',', '.'));
+      corps.longitude = corps.longitude == null ? null : Number(String(corps.longitude).replace(',', '.'));
+      const r = await api('/api/sites', {method: 'POST', body: corps});
+      await api(`/api/missions/${enc(id)}/sites`, {method: 'POST', body: {codeSite: r.code}});
+      toast('Site ' + r.code + ' créé et rattaché'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'nouvelleEquipe') {
+    dialogue('Nouvelle équipe', '<label>Nom (facultatif)<input name="nom" placeholder="ex. Équipe Nord"></label><p class="why">Le code (EQ-NN) est attribué automatiquement.</p>', async v => {
+      const r = await api(`/api/missions/${enc(id)}/equipes`, {method: 'POST', body: sansVide(v)});
+      toast('Équipe ' + r.code + ' créée'); rendre();
+    });
+    return true;
+  }
+  if (t.dataset.equipe !== undefined) {
+    const e = d.equipes[Number(t.dataset.equipe)];
+    const candidats = await api('/api/missions/candidats');
+    dialogue('Ajouter un membre à ' + e.code, `<label>Personne<select name="email">${candidats.map(c => `<option value="${esc(c.email)}">${esc(c.nom)} – ${esc(c.email)}${c.compte_kobo ? ' (Kobo : ' + esc(c.compte_kobo) + ')' : ''}</option>`).join('')}</select></label>
+      <label>Rôle dans la mission<select name="role">${Object.entries(LIB_TYPE_MEMBRE).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <p class="why">Un enquêteur doit avoir son identifiant KoboCollect (écran Utilisateurs).</p>`, async v => {
+      await api(`/api/equipes/${enc(e.id)}/membres`, {method: 'POST', body: {email: v.email, role: v.role}});
+      toast('Membre ajouté'); rendre();
+    });
+    return true;
+  }
+  if (t.id === 'affecterFormulaire') {
+    const formulaires = await api('/api/formulaires');
+    if (!formulaires.length) { toast('Aucun formulaire enregistré : voir « Imports et règles »', true); return true; }
+    dialogue('Affecter un formulaire', `<label>Formulaire<select name="codeFormulaire">${formulaires.map(f => `<option value="${esc(f.code)}">${esc(f.code)} – ${esc(f.titre)}</option>`).join('')}</select></label>
+      <p class="why">La version déployée dans Kobo est affectée à la mission.</p>`, async v => {
+      await api(`/api/missions/${enc(id)}/formulaires`, {method: 'POST', body: {codeFormulaire: v.codeFormulaire}});
+      toast('Formulaire affecté'); rendre();
+    });
+    return true;
+  }
+  return false;
+}
+
+async function enregistrerFormulaire() {
+  const dansKobo = await api('/api/kobo/formulaires');
+  dialogue('Enregistrer un formulaire Kobo', `<label>Formulaire dans Kobo<select name="uid">${dansKobo.map(f => `<option value="${esc(f.uid)}">${esc(f.nom)}${f.deploye ? '' : ' (non déployé)'} – ${esc(f.nombreSoumissions)} soumission(s)</option>`).join('')}</select></label>
+    <label>Code dans PHAOS FIELD<input name="code" placeholder="ex. phaos_env_site" required></label>
+    <label>Titre<input name="titre" required></label>
+    <label>Type de mission<input name="typeMission" placeholder="ex. Enquête environnementale"></label>`, async v => {
+    const r = await api('/api/formulaires', {method: 'POST', body: sansVide(v)});
+    toast('Formulaire ' + r.code + ' enregistré : il sera synchronisé'); rendre();
+  });
 }
 
 // ---------- mon compte ----------
@@ -361,6 +590,35 @@ function montrerSecret(titre, email, mdp) {
   b.addEventListener('click', async () => { try { await navigator.clipboard.writeText(mdp); toast('Copié'); } catch (e) { toast('Copie impossible : sélectionnez le texte', true); } });
 }
 
+// ---------- petits écrans ----------
+// Sur tablette et téléphone, chaque ligne de tableau s'affiche en carte : chaque cellule reçoit
+// le titre de sa colonne (data-label), que le CSS affiche devant la valeur ;
+// le contenu est regroupé dans <span class="valeur"> pour se placer à droite du titre.
+function etiqueterTableaux(racine) {
+  racine.querySelectorAll('table').forEach(table => {
+    const titres = [...table.querySelectorAll('thead th')].map(th => th.textContent.trim());
+    table.querySelectorAll('tbody tr').forEach(ligne => {
+      [...ligne.children].forEach((cellule, i) => {
+        if (cellule.colSpan !== 1 || !titres[i]) return;
+        if (!cellule.textContent.trim() && !cellule.querySelector('*')) { cellule.classList.add('cellule-vide'); return; }
+        cellule.dataset.label = titres[i].replace(/\s*\(.*\)$/, '');   // « Valeur brute (Kobo, immuable) » → « Valeur brute »
+        const valeur = document.createElement('span');
+        valeur.className = 'valeur';
+        valeur.append(...cellule.childNodes);
+        cellule.append(valeur);
+      });
+    });
+  });
+}
+
+// Menu repliable (bouton « Menu » visible seulement sur tablette et téléphone)
+function ouvrirMenu(ouvert) {
+  document.querySelector('.side').classList.toggle('ouvert', ouvert);
+  $('#burger').setAttribute('aria-expanded', String(ouvert));
+}
+$('#burger').addEventListener('click', () => ouvrirMenu($('#burger').getAttribute('aria-expanded') !== 'true'));
+window.addEventListener('hashchange', () => ouvrirMenu(false));
+
 // ---------- routage (#tableau, #soumissions, #soumission/<id>, #exports, #imports) ----------
 async function rendre() {
   // Mot de passe temporaire : on reste sur « Mon compte » tant qu'il n'est pas changé
@@ -369,7 +627,7 @@ async function rendre() {
   const [vue, param] = h.split('/');
   document.querySelectorAll('nav a').forEach(a => {
     const k = a.getAttribute('href').slice(1);
-    if (k === vue || (vue === 'soumission' && k === 'soumissions')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (k === vue || (vue === 'soumission' && k === 'soumissions') || (vue === 'mission' && k === 'missions')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   try {
     let html;
@@ -377,10 +635,13 @@ async function rendre() {
     else if (vue === 'soumission' && param) html = await vueDetail(param);
     else if (vue === 'exports') html = await vueExports();
     else if (vue === 'imports') html = await vueImports();
+    else if (vue === 'missions') html = await vueMissions();
+    else if (vue === 'mission' && param) html = await vueMission(param);
     else if (vue === 'utilisateurs') html = await vueUtilisateurs();
     else if (vue === 'mon-compte') html = await vueMonCompte();
     else html = await vueTableau();
     app.innerHTML = html;
+    etiqueterTableaux(app);
   } catch (e) {
     app.innerHTML = `<div class="pan"><h2>Impossible de charger la page</h2><p class="erreur">${esc(e.message)}</p>
       <p class="why">Vérifiez que l'application tourne (GET /api/sante) puis rechargez.</p></div>`;
@@ -395,13 +656,20 @@ app.addEventListener('click', async e => {
   const t = e.target.closest('button, tr.row');
   if (!t) return;
   try {
-    if (t.matches('tr.row')) { location.hash = 'soumission/' + t.dataset.id; return; }
+    if (t.matches('tr.row') && t.dataset.id) { location.hash = 'soumission/' + t.dataset.id; return; }
+    if (t.id === 'archiverDrive') {
+      t.disabled = true; toast('Copie des photos vers le Drive…');
+      const b = await api('/api/drive/archiver', {method: 'POST'});
+      toast(`${b.copiees} photo(s) copiée(s)${b.echecs ? `, ${b.echecs} échec(s)` : ''} · ${b.restantes} en attente`, b.echecs > 0); rendre(); return;
+    }
     if (t.id === 'synchro') { t.disabled = true; toast('Synchronisation en cours…'); await synchroniser(); return; }
     if (t.id === 'raz') { Object.assign(filtres, {mission: '', site: '', statut: '', enqueteur: '', du: '', au: '', page: 0}); rendre(); return; }
     if (t.dataset.page !== undefined) { filtres.page = Number(t.dataset.page); rendre(); return; }
     if (t.dataset.onglet) { detailEtat.onglet = t.dataset.onglet; rendre(); return; }
-    if (t.id === 'exporter') { t.disabled = true; await exporter(); return; }
+    if (t.dataset.exporter) { t.disabled = true; await exporter(t.dataset.exporter); return; }
 
+    if (t.id === 'nouveauFormulaire') { await enregistrerFormulaire(); return; }
+    if (await actionMission(t)) return;
     if (t.id === 'nouvelUtilisateur') {
       dialogue('Nouveau compte', `
         <label>Nom<input name="nom" required></label>
@@ -503,6 +771,10 @@ app.addEventListener('submit', async e => {
     location.hash = 'tableau';
   } catch (ex) { err.textContent = ex.message; err.hidden = false; }
 });
+app.addEventListener('click', e => {
+  const lien = e.target.closest('[data-filtre-mission]');
+  if (lien) { Object.assign(filtres, {mission: lien.dataset.filtreMission, site: '', statut: '', enqueteur: '', du: '', au: '', page: 0}); }
+});
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr.row')) e.target.click(); });
 app.addEventListener('change', e => {
   const t = e.target;
@@ -514,6 +786,7 @@ app.addEventListener('input', e => {
     detailEtat.recherche = e.target.value;
     const pos = e.target.selectionStart;
     $('#onglet').innerHTML = onglet(detailEtat.donnees, MODIFIABLES.includes(detailEtat.donnees.soumission.statut) && peutSuperviser());
+    etiqueterTableaux($('#onglet'));
     const r = $('#recherche'); r.focus(); r.setSelectionRange(pos, pos);
   }
 });
@@ -525,6 +798,7 @@ window.addEventListener('hashchange', rendre);
 api('/api/moi').then(m => {
   moi = m;
   $('#moi').textContent = (m.nom || m.email) + (m.roles.length ? ' · ' + m.roles.join(', ').toLowerCase() : '');
+  $('#avatar').textContent = initiales(m.nom || m.email);
   $('#navAdmin').hidden = !m.roles.includes('ADMIN');
   rendre();
 }).catch(() => { /* 401 : redirection déjà faite */ });

@@ -3,6 +3,9 @@ package mg.phaos.field.securite;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import java.util.Map;
+import mg.phaos.field.commun.JournalAudit;
+import mg.phaos.field.commun.JournalAudit.Evenement;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,14 +30,16 @@ public class AdminInitial implements ApplicationRunner {
 
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encodeur;
+    private final JournalAudit journal;
     private final String email;
     private final String motDePasse;
 
-    public AdminInitial(JdbcTemplate jdbc, PasswordEncoder encodeur,
+    public AdminInitial(JdbcTemplate jdbc, PasswordEncoder encodeur, JournalAudit journal,
                         @Value("${phaos.admin.email:}") String email,
                         @Value("${phaos.admin.mot-de-passe-initial:}") String motDePasse) {
         this.jdbc = jdbc;
         this.encodeur = encodeur;
+        this.journal = journal;
         this.email = email == null ? "" : email.trim();
         this.motDePasse = motDePasse == null ? "" : motDePasse;
     }
@@ -69,9 +74,7 @@ public class AdminInitial implements ApplicationRunner {
                         VALUES ('Administrateur', ?, ?, true, (SELECT id_role FROM phaos.role WHERE code_role = 'ADMIN'))""",
                         email, hash);
             }
-            jdbc.update("""
-                    INSERT INTO phaos.journal_audit (action, type_entite, resultat, details)
-                    VALUES ('ADMIN_INITIAL', 'utilisateur', 'succes', jsonb_build_object('email', ?::text))""", email);
+            journal.enregistrer(Evenement.reussite("ADMIN_INITIAL", "utilisateur", null, Map.of("email", email), null));
             log.info("Administrateur initial prêt : {} (mot de passe à changer à la première connexion). "
                     + "Retirer maintenant PHAOS_ADMIN_MOT_DE_PASSE_INITIAL des variables du serveur.", email);
         } catch (Exception e) {

@@ -38,3 +38,18 @@ management:
 logging:
   level:
     mg.phaos.field: INFO
+
+# Premier administrateur, créé au démarrage s'il n'existe aucun administrateur (voir AdminInitial).
+# Les valeurs viennent UNIQUEMENT des variables d'environnement du serveur ; retirer le mot de passe initial après usage.
+phaos:
+  admin:
+    email: ${PHAOS_ADMIN_EMAIL:}
+    mot-de-passe-initial: ${PHAOS_ADMIN_MOT_DE_PASSE_INITIAL:}
+  # Copie des photos des soumissions VALIDÉES dans le Google Drive partagé de PHAOS (voir docs/ARCHIVAGE_DRIVE.md).
+  # Le fichier de clé du compte de service reste sur le serveur, jamais dans Git.
+  drive:
+    actif: ${GOOGLE_DRIVE_ACTIF:false}
+    dossier-racine: ${GOOGLE_DRIVE_DOSSIER:}
+    fichier-cle: ${GOOGLE_DRIVE_FICHIER_CLE:}
+    intervalle-minutes: ${GOOGLE_DRIVE_MINUTES:10}
+    lot: 50

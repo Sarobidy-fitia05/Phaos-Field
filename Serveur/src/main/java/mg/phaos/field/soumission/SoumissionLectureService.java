@@ -125,7 +125,7 @@ public class SoumissionLectureService {
                 FROM phaos.historique_statut h LEFT JOIN phaos.utilisateur u ON u.id_utilisateur = h.id_utilisateur
                 WHERE h.id_soumission = ? ORDER BY h.date_changement DESC""", id));
         d.put("medias", jdbc.queryForList("""
-                SELECT id_media AS id, champ, nom_fichier, type_mime
+                SELECT id_media AS id, champ, nom_fichier, type_mime, chemin_stockage AS lien_drive
                 FROM phaos.media WHERE id_soumission = ? ORDER BY champ, nom_fichier""", id));
         return d;
     }

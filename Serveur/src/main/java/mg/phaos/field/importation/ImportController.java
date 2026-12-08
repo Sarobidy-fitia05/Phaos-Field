@@ -1,11 +1,9 @@
 package mg.phaos.field.importation;
 
 import java.util.Map;
-import mg.phaos.field.importation.ImportKoboService.FormulaireInconnuException;
 import mg.phaos.field.importation.ImportKoboService.ResultatImport;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,10 +42,5 @@ public class ImportController {
     @GetMapping("/dernier")
     public Map<String, Object> dernier() {
         return service.dernierImport();
-    }
-
-    @ExceptionHandler(FormulaireInconnuException.class)
-    public ResponseEntity<Map<String, String>> formulaireInconnu(FormulaireInconnuException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", e.getMessage()));
     }
 }

@@ -1,7 +1,6 @@
 package mg.phaos.field.importation;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -10,6 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import mg.phaos.field.commun.ErreurMetier;
+import mg.phaos.field.commun.JournalAudit;
+import mg.phaos.field.commun.JournalAudit.Evenement;
 import mg.phaos.field.controle.ControleService;
 import mg.phaos.field.kobo.KoboClient;
 import org.slf4j.Logger;
@@ -39,23 +41,16 @@ public class ImportKoboService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final KoboClient kobo;
-    private final ObjectMapper json;
     private final ControleService controles;
+    private final JournalAudit journal;
 
-    public ImportKoboService(JdbcTemplate jdbc, TransactionTemplate tx, KoboClient kobo, ObjectMapper json,
-                             ControleService controles) {
+    public ImportKoboService(JdbcTemplate jdbc, TransactionTemplate tx, KoboClient kobo,
+                             ControleService controles, JournalAudit journal) {
         this.jdbc = jdbc;
         this.tx = tx;
         this.kobo = kobo;
-        this.json = json;
         this.controles = controles;
-    }
-
-    /** Formulaire absent de la table phaos.formulaire. */
-    public static class FormulaireInconnuException extends RuntimeException {
-        public FormulaireInconnuException(String uid) {
-            super("Formulaire " + uid + " absent de phaos.formulaire : l'enregistrer d'abord (script de données pilote)");
-        }
+        this.journal = journal;
     }
 
     public record Rejet(String instanceId, Long idKobo, String motif) {}
@@ -70,22 +65,8 @@ public class ImportKoboService {
      * @param mode          'manuel', 'planifie' ou 'rest_service' (colonne import_kobo.mode)
      */
     public synchronized ResultatImport importer(String uidFormulaire, boolean complet, String mode) {
-        UUID idFormulaire = idOuNull("SELECT id_formulaire FROM phaos.formulaire WHERE uid_asset_kobo = ?", uidFormulaire);
-        if (idFormulaire == null) {
-            throw new FormulaireInconnuException(uidFormulaire);
-        }
-
-        String depuis = null;
-        if (!complet) {
-            OffsetDateTime derniere = jdbc.queryForObject("""
-                    SELECT max(s.date_soumission_kobo) FROM phaos.soumission s
-                    JOIN phaos.version_formulaire v ON v.id_version = s.id_version
-                    WHERE v.id_formulaire = ?""", OffsetDateTime.class, idFormulaire);
-            if (derniere != null) {
-                depuis = derniere.withOffsetSameInstant(ZoneOffset.UTC).format(FORMAT_KOBO);
-            }
-        }
-
+        UUID idFormulaire = formulaireEnregistre(uidFormulaire);
+        String depuis = complet ? null : depuisDerniereSoumission(idFormulaire);
         UUID idImport = jdbc.queryForObject(
                 "INSERT INTO phaos.import_kobo (mode) VALUES (?) RETURNING id_import", UUID.class, mode);
 
@@ -93,57 +74,102 @@ public class ImportKoboService {
         try {
             recues = kobo.soumissions(uidFormulaire, depuis);
         } catch (RestClientException e) {
-            String msg = "Lecture Kobo impossible : " + e.getClass().getSimpleName();
-            log.warn("Import {} : {}", idImport, msg);
-            terminer(idImport, "echec", 0, 0, 0, msg);
-            journaliser(idImport, "echec", Map.of("formulaire", uidFormulaire, "erreur", msg));
-            return new ResultatImport(idImport, uidFormulaire, mode, depuis, "echec", 0, 0, 0, 0, List.of(), 0, msg);
+            return importEnEchec(idImport, uidFormulaire, mode, depuis, e);
+        }
+        Bilan bilan = enregistrerToutes(recues, idImport, idFormulaire);
+        cloturerImport(idImport, uidFormulaire, depuis, bilan);
+        int controlees = controlerLesNouvelles(idImport);
+        return new ResultatImport(idImport, uidFormulaire, mode, depuis, "succes", bilan.recues(), bilan.nouvelles(),
+                bilan.doublons(), bilan.rejets().size(), bilan.rejets(), controlees, bilan.message());
+    }
+
+    /** Résultat de l'enregistrement d'un lot de soumissions. Immuable. */
+    private record Bilan(int recues, int nouvelles, int doublons, List<Rejet> rejets) {
+        Bilan {
+            rejets = List.copyOf(rejets);
         }
 
-        int nouvelles = 0, doublons = 0;
+        String message() {
+            return rejets.isEmpty() ? null : rejets.size() + " soumission(s) non importée(s) : "
+                    + String.join(" | ", rejets.stream().limit(10).map(r -> "_id " + r.idKobo() + " : " + r.motif()).toList());
+        }
+    }
+
+    private UUID formulaireEnregistre(String uidFormulaire) {
+        UUID id = idOuNull("SELECT id_formulaire FROM phaos.formulaire WHERE uid_asset_kobo = ?", uidFormulaire);
+        if (id == null) {
+            throw ErreurMetier.introuvable("Formulaire " + uidFormulaire
+                    + " absent de phaos.formulaire : l'enregistrer d'abord (script de données pilote)");
+        }
+        return id;
+    }
+
+    /** Date de la dernière soumission déjà reçue, au format attendu par le filtre de Kobo ; null s'il n'y en a pas. */
+    private String depuisDerniereSoumission(UUID idFormulaire) {
+        OffsetDateTime derniere = jdbc.queryForObject("""
+                SELECT max(s.date_soumission_kobo) FROM phaos.soumission s
+                JOIN phaos.version_formulaire v ON v.id_version = s.id_version
+                WHERE v.id_formulaire = ?""", OffsetDateTime.class, idFormulaire);
+        return derniere == null ? null : derniere.withOffsetSameInstant(ZoneOffset.UTC).format(FORMAT_KOBO);
+    }
+
+    private ResultatImport importEnEchec(UUID idImport, String uidFormulaire, String mode, String depuis, Exception e) {
+        String message = "Lecture Kobo impossible : " + e.getClass().getSimpleName();
+        log.warn("Import {} : {}", idImport, message);
+        terminer(idImport, "echec", 0, 0, 0, message);
+        journal.enregistrer(Evenement.echec("IMPORT_KOBO", "import_kobo", idImport,
+                Map.of("formulaire", uidFormulaire, "erreur", message), null));
+        return new ResultatImport(idImport, uidFormulaire, mode, depuis, "echec", 0, 0, 0, 0, List.of(), 0, message);
+    }
+
+    /** Chaque soumission dans sa propre transaction : une soumission refusée n'empêche pas les autres. */
+    private Bilan enregistrerToutes(List<JsonNode> recues, UUID idImport, UUID idFormulaire) {
+        int nouvelles = 0;
+        int doublons = 0;
         List<Rejet> rejets = new ArrayList<>();
         for (JsonNode brut : recues) {
             SoumissionKobo s = SoumissionKobo.depuis(brut);
-            try {
-                String issue = tx.execute(statut -> enregistrer(s, brut, idImport, idFormulaire));
-                if ("nouvelle".equals(issue)) {
-                    nouvelles++;
-                } else if ("doublon".equals(issue)) {
-                    doublons++;
-                } else {
-                    rejets.add(new Rejet(s.instanceId(), s.idKobo(), issue));
-                }
-            } catch (DataAccessException e) {
-                String cause = e.getMostSpecificCause().getMessage();
-                rejets.add(new Rejet(s.instanceId(), s.idKobo(), "Refus de la base : " + cause));
+            String issue = issueDe(s, brut, idImport, idFormulaire);
+            switch (issue) {
+                case "nouvelle" -> nouvelles++;
+                case "doublon" -> doublons++;
+                default -> rejets.add(new Rejet(s.instanceId(), s.idKobo(), issue));
             }
         }
+        return new Bilan(recues.size(), nouvelles, doublons, rejets);
+    }
 
-        String message = rejets.isEmpty() ? null : rejets.size() + " soumission(s) non importée(s) : "
-                + String.join(" | ", rejets.stream().limit(10).map(r -> "_id " + r.idKobo() + " : " + r.motif()).toList());
-        terminer(idImport, "succes", recues.size(), nouvelles, doublons, message);
+    /** « nouvelle », « doublon » ou le motif du rejet. */
+    private String issueDe(SoumissionKobo s, JsonNode brut, UUID idImport, UUID idFormulaire) {
+        try {
+            return tx.execute(statut -> enregistrer(s, brut, idImport, idFormulaire));
+        } catch (DataAccessException e) {
+            return "Refus de la base : " + e.getMostSpecificCause().getMessage();
+        }
+    }
 
+    private void cloturerImport(UUID idImport, String uidFormulaire, String depuis, Bilan bilan) {
+        terminer(idImport, "succes", bilan.recues(), bilan.nouvelles(), bilan.doublons(), bilan.message());
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("formulaire", uidFormulaire);
         details.put("depuis", depuis);
-        details.put("recues", recues.size());
-        details.put("nouvelles", nouvelles);
-        details.put("doublons", doublons);
-        details.put("rejetees", rejets.size());
-        journaliser(idImport, "succes", details);
+        details.put("recues", bilan.recues());
+        details.put("nouvelles", bilan.nouvelles());
+        details.put("doublons", bilan.doublons());
+        details.put("rejetees", bilan.rejets().size());
+        journal.enregistrer(Evenement.reussite("IMPORT_KOBO", "import_kobo", idImport, details, null));
         log.info("Import {} : {} reçues, {} nouvelles, {} doublons, {} rejetées",
-                idImport, recues.size(), nouvelles, doublons, rejets.size());
+                idImport, bilan.recues(), bilan.nouvelles(), bilan.doublons(), bilan.rejets().size());
+    }
 
-        // Process P1, étapes 6 et 7 : contrôle automatique des soumissions encore « collecte ».
-        int controlees = 0;
+    /** Process P1, étapes 6 et 7. Un échec du contrôle n'annule pas l'import : il sera refait au prochain passage. */
+    private int controlerLesNouvelles(UUID idImport) {
         try {
-            controlees = controles.controlerEnAttente().size();
-        } catch (Exception e) {
+            return controles.controlerEnAttente().size();
+        } catch (RuntimeException e) {
             log.warn("Contrôle automatique après l'import {} impossible : {}", idImport, e.getMessage());
+            return 0;
         }
-
-        return new ResultatImport(idImport, uidFormulaire, mode, depuis, "succes",
-                recues.size(), nouvelles, doublons, rejets.size(), rejets, controlees, message);
     }
 
     /** Enregistre une soumission. Renvoie "nouvelle", "doublon" ou le motif du rejet. */
@@ -234,17 +260,6 @@ public class ImportKoboService {
                 UPDATE phaos.import_kobo SET date_fin = now(), statut = ?, nb_recues = ?, nb_nouvelles = ?,
                     nb_doublons = ?, message_erreur = ? WHERE id_import = ?""",
                 statut, recues, nouvelles, doublons, message, idImport);
-    }
-
-    private void journaliser(UUID idImport, String resultat, Map<String, Object> details) {
-        try {
-            jdbc.update("""
-                    INSERT INTO phaos.journal_audit (action, type_entite, id_entite, resultat, details)
-                    VALUES ('IMPORT_KOBO', 'import_kobo', ?, ?, ?::jsonb)""",
-                    idImport, resultat, json.writeValueAsString(details));
-        } catch (Exception e) {
-            log.warn("Journal d'audit non écrit pour l'import {} : {}", idImport, e.getMessage());
-        }
     }
 
     private UUID idOuNull(String sql, Object valeur) {

@@ -31,6 +31,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *   <li>CSRF : jeton dans le cookie XSRF-TOKEN, renvoyé par l'interface dans l'en-tête X-XSRF-TOKEN.
  *       Les appels en HTTP Basic (en-tête Authorization) en sont dispensés : un navigateur ne les envoie pas seul.</li>
  *   <li>Administration des comptes (/api/admin/**) : rôle ADMIN uniquement.</li>
+ *   <li>Préparation des missions (projets, missions, sites, équipes, formulaires) : ADMIN, DATA_MANAGER, CHEF_MISSION.</li>
  *   <li>Droits : lecture pour tout utilisateur connecté ; actions de supervision et imports pour
  *       ADMIN, DATA_MANAGER, CHEF_MISSION, SUPERVISEUR ; export en plus pour DIRECTION et ANALYSTE.</li>
  * </ul>
@@ -39,6 +40,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SecuriteConfig {
 
     private static final String[] SUPERVISION = {"ADMIN", "DATA_MANAGER", "CHEF_MISSION", "SUPERVISEUR"};
+    private static final String[] PREPARATION = {"ADMIN", "DATA_MANAGER", "CHEF_MISSION"};
     private static final String[] EXPORT = {"ADMIN", "DATA_MANAGER", "CHEF_MISSION", "SUPERVISEUR", "DIRECTION", "ANALYSTE"};
 
     @Bean
@@ -49,8 +51,11 @@ public class SecuriteConfig {
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/soumissions/*/corrections", "/api/soumissions/*/valider",
                         "/api/soumissions/*/rejeter", "/api/anomalies/**").hasAnyRole(SUPERVISION)
-                .requestMatchers(HttpMethod.POST, "/api/imports/**", "/api/controles/**").hasAnyRole(SUPERVISION)
-                .requestMatchers("/api/exports/csv").hasAnyRole(EXPORT)
+                .requestMatchers(HttpMethod.POST, "/api/imports/**", "/api/controles/**", "/api/drive/**").hasAnyRole(SUPERVISION)
+                .requestMatchers("/api/exports/csv", "/api/exports/json").hasAnyRole(EXPORT)
+                .requestMatchers(HttpMethod.POST, "/api/projets", "/api/missions/**", "/api/sites", "/api/equipes/**",
+                        "/api/formulaires").hasAnyRole(PREPARATION)
+                .requestMatchers(HttpMethod.PUT, "/api/missions/**").hasAnyRole(PREPARATION)
                 .anyRequest().authenticated())
             .formLogin(f -> f
                 .loginPage("/login.html")

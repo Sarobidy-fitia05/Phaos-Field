@@ -1,9 +1,11 @@
 package mg.phaos.field.securite;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.http.ResponseEntity;
+import mg.phaos.field.commun.ErreurMetier;
+import mg.phaos.field.commun.JournalAudit;
+import mg.phaos.field.commun.JournalAudit.Evenement;
+import mg.phaos.field.commun.Utilisateurs;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -20,55 +22,69 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class MoiController {
 
+    private static final int LONGUEUR_MINIMALE = 10;
+
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encodeur;
+    private final JournalAudit journal;
+    private final Utilisateurs utilisateurs;
 
-    public MoiController(JdbcTemplate jdbc, PasswordEncoder encodeur) {
+    public MoiController(JdbcTemplate jdbc, PasswordEncoder encodeur, JournalAudit journal, Utilisateurs utilisateurs) {
         this.jdbc = jdbc;
         this.encodeur = encodeur;
+        this.journal = journal;
+        this.utilisateurs = utilisateurs;
     }
 
-    @GetMapping("/api/moi")
-    public Map<String, Object> moi(Authentication auth) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("email", auth.getName());
-        List<Map<String, Object>> l = jdbc.queryForList(
-                "SELECT nom, prenom, doit_changer_mdp FROM phaos.utilisateur WHERE lower(email) = lower(?)", auth.getName());
-        if (!l.isEmpty()) {
-            Object prenom = l.get(0).get("prenom");
-            m.put("nom", (prenom == null ? "" : prenom + " ") + l.get(0).get("nom"));
-            m.put("doitChangerMotDePasse", Boolean.TRUE.equals(l.get(0).get("doit_changer_mdp")));
-        }
-        m.put("roles", auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
-                .map(a -> a.replaceFirst("^ROLE_", "")).sorted().toList());
-        return m;
-    }
+    public record Moi(String email, String nom, boolean doitChangerMotDePasse, List<String> roles) {}
 
     public record CorpsMotDePasse(String actuel, String nouveau) {}
 
+    public record Message(String message) {}
+
+    @GetMapping("/api/moi")
+    public Moi moi(Authentication auth) {
+        Map<String, Object> u = jdbc.queryForMap(
+                "SELECT nom, prenom, doit_changer_mdp FROM phaos.utilisateur WHERE lower(email) = lower(?)", auth.getName());
+        Object prenom = u.get("prenom");
+        String nom = (prenom == null ? "" : prenom + " ") + u.get("nom");
+        return new Moi(auth.getName(), nom, Boolean.TRUE.equals(u.get("doit_changer_mdp")), roles(auth));
+    }
+
     @PostMapping("/api/moi/mot-de-passe")
-    public ResponseEntity<Map<String, String>> changer(@RequestBody CorpsMotDePasse c, Authentication auth) {
-        if (c == null || c.actuel() == null || c.nouveau() == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Mot de passe actuel et nouveau obligatoires"));
-        }
-        if (c.nouveau().length() < 10) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Le nouveau mot de passe doit faire au moins 10 caractères"));
-        }
-        if (c.nouveau().equals(c.actuel())) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Le nouveau mot de passe doit être différent de l'actuel"));
-        }
-        String hash = jdbc.queryForObject(
-                "SELECT mot_de_passe_hash FROM phaos.utilisateur WHERE lower(email) = lower(?)", String.class, auth.getName());
-        if (hash == null || !encodeur.matches(c.actuel(), hash)) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Mot de passe actuel incorrect"));
-        }
+    public Message changerMotDePasse(@RequestBody CorpsMotDePasse corps, Authentication auth) {
+        String actuel = ErreurMetier.exigerTexte(corps.actuel(), "actuel");
+        String nouveau = exigerNouveauValable(corps.nouveau(), actuel);
+        exigerMotDePasseActuel(auth.getName(), actuel);
         jdbc.update("""
                 UPDATE phaos.utilisateur SET mot_de_passe_hash = ?, doit_changer_mdp = false
-                WHERE lower(email) = lower(?)""", encodeur.encode(c.nouveau()), auth.getName());
-        jdbc.update("""
-                INSERT INTO phaos.journal_audit (action, type_entite, resultat, id_utilisateur)
-                VALUES ('MOT_DE_PASSE_CHANGE', 'utilisateur', 'succes',
-                        (SELECT id_utilisateur FROM phaos.utilisateur WHERE lower(email) = lower(?)))""", auth.getName());
-        return ResponseEntity.ok(Map.of("message", "Mot de passe changé"));
+                WHERE lower(email) = lower(?)""", encodeur.encode(nouveau), auth.getName());
+        journal.enregistrer(Evenement.reussite("MOT_DE_PASSE_CHANGE", "utilisateur", null, Map.of(),
+                utilisateurs.idActif(auth.getName())));
+        return new Message("Mot de passe changé");
+    }
+
+    private static String exigerNouveauValable(String nouveau, String actuel) {
+        if (nouveau == null || nouveau.length() < LONGUEUR_MINIMALE) {
+            throw ErreurMetier.demandeInvalide(
+                    "Le nouveau mot de passe doit faire au moins " + LONGUEUR_MINIMALE + " caractères");
+        }
+        if (nouveau.equals(actuel)) {
+            throw ErreurMetier.demandeInvalide("Le nouveau mot de passe doit être différent de l'actuel");
+        }
+        return nouveau;
+    }
+
+    private void exigerMotDePasseActuel(String email, String actuel) {
+        String hash = jdbc.queryForObject(
+                "SELECT mot_de_passe_hash FROM phaos.utilisateur WHERE lower(email) = lower(?)", String.class, email);
+        if (hash == null || !encodeur.matches(actuel, hash)) {
+            throw ErreurMetier.demandeInvalide("Mot de passe actuel incorrect");
+        }
+    }
+
+    private static List<String> roles(Authentication auth) {
+        return auth.getAuthorities().stream().map(GrantedAuthority::getAuthority)
+                .map(a -> a.replaceFirst("^ROLE_", "")).sorted().toList();
     }
 }

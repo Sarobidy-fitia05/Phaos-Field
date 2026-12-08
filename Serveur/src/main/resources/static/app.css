@@ -1,91 +1,1519 @@
-/* PHAOS FIELD – interface de supervision (MVP).
-   Couleurs de la charte PHAOS : jaune #F9C11D et orange #F27821 (principales), violet nuit #241C2D (complémentaire).
-   Seules ces 3 couleurs portent l'identité. Le texte posé sur le jaune ou l'orange est en #241C2D (lisible).
-   Rouge et vert restent réservés au sens : anomalie / rejet, validé. */
-:root{color-scheme:light;--jaune:#F9C11D;--orange:#F27821;--orange-txt:#B4530F;--nuit:#241C2D;
-  --bg:#F7F4EF;--ink:#241C2D;--mut:#6A6170;--pan:#fff;--rule:#E3DDE5;--brk:#C62E25;--ok:#2F6B3A;--warn:var(--orange-txt);--soft:#FBF7EC}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Arial,sans-serif}
-h1,h2,h3{font-weight:700;letter-spacing:-.01em;line-height:1.15;margin:0}
-h1{font-size:clamp(24px,3vw,32px)}h2{font-size:19px}h3{font-size:16px}
-a{color:inherit}
-.top{background:var(--nuit);color:#fff;padding:8px max(3vw,16px);display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;border-bottom:4px solid var(--jaune)}
-.brand{font-weight:800;font-size:18px;margin-right:auto;color:#fff}.brand span{color:var(--jaune)}
-nav{display:flex;flex-wrap:wrap;gap:2px}
-nav a{text-decoration:none;padding:9px 12px;border-radius:6px;font-size:14px}
-nav a:hover{background:rgba(255,255,255,.08)}
-nav a[aria-current]{background:var(--jaune);color:var(--nuit);font-weight:700}
-.moi{display:flex;align-items:center;gap:10px;font-size:13px}
-.moi a{color:#fff;text-decoration:none;border-bottom:1px dotted var(--jaune)}
-.moi button{background:transparent;color:#fff;border-color:#5B4F66}
-.moi button:hover{border-color:var(--jaune)}
-input,select,textarea{font:inherit;font-size:15px;background:var(--pan);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;min-height:40px}
-textarea{width:100%;min-height:80px}
-:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
-main{padding:22px max(3vw,16px) 48px;max-width:1360px;margin:0 auto}
-.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 24px;margin-bottom:18px}
-.head p{margin:6px 0 0;color:var(--mut)}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);border-radius:8px;overflow:hidden;margin-bottom:20px}
-.kpi{background:var(--pan);padding:12px 16px}
-.kpi b{display:block;font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums}
-.kpi span{font-size:13px;color:var(--mut)}
-.kpi{border-top:3px solid var(--jaune)}
-.kpi.alert{border-top-color:var(--brk)}.kpi.alert b{color:var(--brk)}
-.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px}
-@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
-.pan{background:var(--pan);border:1px solid var(--rule);border-radius:8px;padding:16px;margin-bottom:18px}
-.pan h2{margin-bottom:10px}
-.scroll{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-weight:600;color:var(--mut);font-size:12.5px;padding:7px 9px;border-bottom:2px solid var(--nuit);white-space:nowrap}
-td{padding:9px;border-bottom:1px solid var(--rule);vertical-align:top}
-tr.row{cursor:pointer}tr.row:hover td{background:var(--soft)}
-.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ref{font-weight:700;white-space:nowrap}
-.sub{display:block;font-size:12.5px;color:var(--mut)}
-.mono{font-family:Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
-.st{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 9px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
-.s-collecte{color:var(--mut)}.s-a_verifier{color:var(--nuit);background:var(--jaune);border-color:var(--jaune)}.s-corrige{color:var(--nuit);border-color:var(--orange);background:#FDE7D6}.s-valide{color:var(--ok)}.s-rejete{color:var(--brk)}
-.s-ouverte{color:var(--brk)}.s-resolue{color:var(--ok)}.s-ignoree{color:var(--mut)}
-.s-succes{color:var(--ok)}.s-echec{color:var(--brk)}.s-en_cours{color:var(--warn)}
-.g-majeure,.g-bloquante{color:var(--brk);font-weight:700}.g-mineure{color:var(--nuit);font-weight:600;box-shadow:inset 0 -3px 0 var(--orange)}.g-info{color:var(--mut)}
-.bad{color:var(--brk);font-weight:700}
-.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;align-items:end}
-.filters label{display:grid;gap:3px;font-size:12.5px;color:var(--mut)}
-button,.btn{font:inherit;font-size:14px;min-height:40px;padding:8px 15px;border-radius:6px;border:1px solid var(--ink);background:var(--pan);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
-button.pri,.btn.pri{background:var(--orange);border-color:var(--orange);color:var(--nuit);font-weight:700}
-button.pri:hover:not(:disabled),.btn.pri:hover{background:#E0681A}
-button:hover:not(:disabled){border-color:var(--orange)}
-button.dng{border-color:var(--brk);color:var(--brk)}
-button.petit{min-height:32px;padding:4px 10px;font-size:13px}
-button:disabled{opacity:.4;cursor:not-allowed}
-.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--nuit);margin-bottom:14px}
-.tabs button{border:0;border-radius:6px 6px 0 0;background:transparent;min-height:38px}
-.tabs button[aria-selected=true]{background:var(--nuit);color:var(--jaune);font-weight:700}
-dl.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:10px 20px;margin:0}
-dl.meta dt{font-size:12.5px;color:var(--mut)}dl.meta dd{margin:0;font-weight:600}
-.why{font-size:13.5px;color:var(--mut);margin:10px 0 0}
-.carte{width:100%;height:360px;background:var(--soft);border-radius:6px;display:block}
-.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.ph{border:1px solid var(--rule);border-radius:6px;overflow:hidden;background:var(--soft)}
-.ph img{display:block;width:100%;height:180px;object-fit:cover;background:var(--rule)}
-.ph p{margin:0;padding:8px;font-size:13px}
-.pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:13px;color:var(--mut)}
-.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;padding:16px;z-index:9}
-.dlg.on{display:grid}
-.dlg form{background:var(--pan);border-radius:10px;border-top:5px solid var(--orange);padding:20px;width:min(520px,100%);display:grid;gap:12px;max-height:90vh;overflow:auto}
-.dlg label{display:grid;gap:4px;font-size:14px}
-.erreur{color:var(--brk);font-weight:600;margin:0}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--nuit);color:#fff;border-left:5px solid var(--jaune);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px);z-index:10}
-.toast.on{opacity:1}.toast.err{background:var(--brk)}
-.lock{color:var(--ok);font-weight:600}
-.chargement{color:var(--mut)}
-.vide{color:var(--mut);padding:14px 0}
-@media(max-width:640px){table{font-size:13px}th,td{padding:6px 4px}}
-.nw{white-space:nowrap}
-.secret{font-family:Consolas,monospace;font-size:20px;letter-spacing:.06em;background:var(--soft);border:2px dashed var(--orange);border-radius:8px;padding:10px 14px;text-align:center;user-select:all}
-.alerte{background:#FEF3D4;border-left:5px solid var(--jaune);padding:10px 14px;border-radius:6px;margin:0 0 16px}
-.form1{display:grid;gap:12px;max-width:460px}
-.form1 label{display:grid;gap:4px;font-size:14px}
+/* =====================================================================
+   PHAOS FIELD – feuille de style de l'interface (design v2)
+   ---------------------------------------------------------------------
+   Charte PHAOS (obligatoire) :
+     - jaune      #F9C11D  (couleur principale)
+     - orange     #F27821  (couleur principale)
+     - violet nuit #241C2D (couleur complémentaire)
+   Seules ces trois couleurs portent l'identité ; les autres teintes
+   en sont des nuances claires. Le texte posé sur le jaune ou l'orange
+   est toujours en violet nuit, pour rester lisible.
+   Le rouge et le vert ne servent qu'au sens : anomalie / rejet, validé.
+
+   Sommaire
+     1.  Variables (couleurs, rayons, ombres)
+     2.  Base (page, titres, liens)
+     3.  Mise en page de l'application (menu à gauche + contenu)
+     4.  Menu latéral
+     5.  En-tête de page
+     6.  Indicateurs (cartes chiffrées)
+     7.  Barre « Avancement du contrôle » et mini-barres de progression
+     8.  Panneaux et grilles
+     9.  Tableaux
+     10. Pastilles de statut et gravités
+     11. Formulaires et filtres
+     12. Boutons
+     13. Onglets
+     14. Dossier d'une soumission (infos, carte, photos)
+     15. Fenêtres de dialogue et messages
+     16. Écrans divers (mon compte, missions)
+     17. Page de connexion
+     18. Petits écrans (tablette, téléphone)
+     19. Tablette et téléphone : tableaux en cartes, menu repliable, barre de décision
+   ===================================================================== */
+
+
+/* ---------------------------------------------------------------------
+   1. Variables
+   --------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  /* Charte PHAOS */
+  --jaune: #F9C11D;
+  --orange: #F27821;
+  --nuit: #241C2D;
+
+  /* Nuances de la charte */
+  --nuit-2: #2F2539;        /* survol dans le menu */
+  --nuit-3: #43384E;        /* séparateurs dans le menu */
+  --texte-menu: #DDD6E3;    /* texte du menu */
+  --texte-menu-doux: #B9AFC2;
+  --jaune-pale: #FEF6DC;
+  --orange-pale: #FDEBDD;
+  --gris-violet: #F0ECF2;
+
+  /* Fonds et textes */
+  --fond: #F6F3EE;
+  --panneau: #FFFFFF;
+  --encre: #241C2D;
+  --texte-doux: #6E6574;
+  --trait: #E8E2EA;
+  --bordure-champ: #D9D1DC;
+  --fond-doux: #FBF8F2;
+
+  /* Couleurs de sens (pas d'identité) */
+  --rouge: #C62E25;
+  --rouge-pale: #FBE9E7;
+  --vert: #2F6B3A;
+  --vert-pale: #E6F1E7;
+
+  /* Formes */
+  --rayon: 12px;
+  --ombre: 0 1px 2px rgba(36, 28, 45, .06), 0 4px 14px rgba(36, 28, 45, .05);
+  --largeur-menu: 248px;
+}
+
+
+/* ---------------------------------------------------------------------
+   2. Base
+   --------------------------------------------------------------------- */
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  background: var(--fond);
+  color: var(--encre);
+  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.015em;
+}
+
+h1 { font-size: clamp(22px, 2.4vw, 28px); }
+h2 { font-size: 16px; }
+h3 { font-size: 15px; }
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+
+
+/* ---------------------------------------------------------------------
+   3. Mise en page de l'application : menu à gauche, contenu à droite
+   --------------------------------------------------------------------- */
+body.app {
+  display: grid;
+  grid-template-columns: var(--largeur-menu) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+main {
+  width: 100%;
+  max-width: 1360px;
+  padding: 28px clamp(16px, 3vw, 40px) 56px;
+}
+
+
+/* ---------------------------------------------------------------------
+   4. Menu latéral
+   --------------------------------------------------------------------- */
+.side {
+  background: var(--nuit);
+  color: #FFFFFF;
+}
+
+/* Le contenu du menu reste visible quand on fait défiler la page */
+.side-in {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 18px 14px;
+  overflow-y: auto;
+}
+
+/* Logo et nom */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 14px;
+  padding: 4px 8px 20px;
+  border-bottom: 1px solid var(--nuit-3);
+  font-size: 17px;
+  letter-spacing: .02em;
+}
+
+.brand b {
+  color: var(--jaune);
+}
+
+.brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--texte-menu-doux);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--jaune), var(--orange));
+  color: var(--nuit);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+/* Liens du menu */
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: var(--texte-menu);
+  font-size: 14.5px;
+  text-decoration: none;
+}
+
+nav a svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+  opacity: .85;
+}
+
+nav a:hover {
+  background: var(--nuit-2);
+  color: #FFFFFF;
+}
+
+/* Page ouverte */
+nav a[aria-current] {
+  background: var(--jaune);
+  color: var(--nuit);
+  font-weight: 700;
+}
+
+nav a[aria-current] svg {
+  opacity: 1;
+}
+
+/* Utilisateur connecté, en bas du menu */
+.moi {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: auto;
+  padding: 14px 8px 4px;
+  border-top: 1px solid var(--nuit-3);
+  font-size: 13px;
+}
+
+.avatar {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--nuit);
+  font-weight: 800;
+}
+
+.moi a {
+  overflow: hidden;
+  color: #FFFFFF;
+  line-height: 1.3;
+  text-decoration: none;
+  text-overflow: ellipsis;
+}
+
+.moi a:hover {
+  color: var(--jaune);
+}
+
+.moi button {
+  justify-self: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texte-menu-doux);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+.moi button:hover {
+  color: var(--jaune);
+}
+
+
+/* Bouton « Menu » : visible seulement sur tablette et téléphone (section 19) */
+.burger {
+  display: none;
+}
+
+/* ---------------------------------------------------------------------
+   5. En-tête de page (titre + boutons d'action)
+   --------------------------------------------------------------------- */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 12px 24px;
+  margin-bottom: 22px;
+}
+
+.head p {
+  margin: 6px 0 0;
+  color: var(--texte-doux);
+  font-size: 14px;
+}
+
+.head h1 .st {
+  margin-left: 6px;
+  font-size: 13px;
+  vertical-align: middle;
+}
+
+
+/* ---------------------------------------------------------------------
+   6. Indicateurs (cartes chiffrées du tableau de bord)
+   --------------------------------------------------------------------- */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5em, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.kpi {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 18px;
+  border-radius: var(--rayon);
+  background: var(--panneau);
+  box-shadow: var(--ombre);
+}
+
+/* Liseré coloré à gauche de chaque carte */
+.kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--jaune);
+}
+
+.kpi b {
+  display: block;
+  font-size: 32px;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi span {
+  color: var(--texte-doux);
+  font-size: 13px;
+}
+
+/* Variantes */
+.kpi.chaud::before { background: var(--orange); }   /* corrigées */
+.kpi.ok::before    { background: var(--vert); }     /* validées */
+.kpi.alert::before { background: var(--rouge); }    /* anomalies */
+.kpi.alert b       { color: var(--rouge); }
+
+/* Carte mise en avant (taux de validation) */
+.kpi.fort {
+  background: var(--nuit);
+  color: #FFFFFF;
+}
+
+.kpi.fort::before { background: var(--orange); }
+.kpi.fort b       { color: var(--jaune); }
+.kpi.fort span    { color: #CFC6D6; }
+
+
+/* ---------------------------------------------------------------------
+   7. Barre « Avancement du contrôle » et mini-barres de progression
+   --------------------------------------------------------------------- */
+.avancement {
+  display: flex;
+  height: 14px;
+  margin: 6px 0 12px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--trait);
+}
+
+.avancement i {
+  display: block;
+  height: 100%;
+}
+
+/* Légende sous la barre */
+.leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--texte-doux);
+  font-size: 13px;
+}
+
+.leg li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.leg b {
+  color: var(--encre);
+}
+
+.pt {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* Une couleur par statut de soumission */
+.c-collecte   { background: var(--texte-menu-doux); }
+.c-a_verifier { background: var(--jaune); }
+.c-corrige    { background: var(--orange); }
+.c-valide     { background: var(--vert); }
+.c-rejete     { background: var(--rouge); }
+
+/* Mini-barre « validées / reçues » (liste des missions) */
+.prog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 150px;
+}
+
+.prog-barre {
+  flex: 1;
+  min-width: 60px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--trait);
+}
+
+.prog-barre i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--vert);
+}
+
+
+/* ---------------------------------------------------------------------
+   8. Panneaux et grilles
+   --------------------------------------------------------------------- */
+.pan {
+  margin-bottom: 20px;
+  padding: 18px 20px;
+  border-radius: var(--rayon);
+  background: var(--panneau);
+  box-shadow: var(--ombre);
+}
+
+.pan > h2,
+.pan .head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* Petit trait orange devant le titre d'un panneau */
+.pan > h2::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--orange);
+}
+
+/* Panneau dans un panneau (équipes d'une mission) */
+.pan .pan {
+  border: 1px solid var(--trait);
+  box-shadow: none;
+}
+
+/* Deux colonnes sur grand écran, une seule en dessous de 1440 px */
+.grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+
+/* ---------------------------------------------------------------------
+   9. Tableaux
+   --------------------------------------------------------------------- */
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+
+th {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--trait);
+  background: var(--fond-doux);
+  color: var(--texte-doux);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+th:first-child { border-radius: 8px 0 0 8px; }
+th:last-child  { border-radius: 0 8px 8px 0; }
+
+td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--trait);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Ligne cliquable (ouvre un dossier) */
+tr.row {
+  cursor: pointer;
+  transition: background .12s;
+}
+
+tr.row:hover td {
+  background: var(--jaune-pale);
+}
+
+tr.row:hover td:first-child {
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+
+/* Contenus de cellule */
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ref {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.sub {
+  display: block;
+  color: var(--texte-doux);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.mono {
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.nw {
+  white-space: nowrap;
+}
+
+/* Regroupement du contenu d'une cellule (utile seulement sur petit écran, section 19) */
+.valeur {
+  display: contents;
+}
+
+.bad {
+  color: var(--rouge);
+  font-weight: 700;
+}
+
+
+/* ---------------------------------------------------------------------
+   10. Pastilles de statut et gravités
+   --------------------------------------------------------------------- */
+.st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 99px;
+  background: var(--fond-doux);
+  color: var(--texte-doux);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Point de couleur devant le libellé */
+.st::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Soumission : collecté, à vérifier, corrigé */
+.s-collecte {
+  background: var(--gris-violet);
+  color: var(--texte-doux);
+}
+
+.s-a_verifier {
+  background: var(--jaune-pale);
+  color: var(--nuit);
+}
+
+.s-a_verifier::before {
+  background: var(--jaune);
+}
+
+.s-corrige {
+  background: var(--orange-pale);
+  color: var(--nuit);
+}
+
+.s-corrige::before {
+  background: var(--orange);
+}
+
+/* Réussite : validé, import réussi, anomalie résolue, mission clôturée */
+.s-valide,
+.s-succes,
+.s-resolue,
+.s-cloturee {
+  background: var(--vert-pale);
+  color: var(--vert);
+}
+
+/* Échec : rejeté, import en échec, anomalie ouverte */
+.s-rejete,
+.s-echec,
+.s-ouverte {
+  background: var(--rouge-pale);
+  color: var(--rouge);
+}
+
+/* Neutre : anomalie ignorée, mission planifiée */
+.s-ignoree,
+.s-planifiee {
+  background: var(--gris-violet);
+  color: var(--texte-doux);
+}
+
+/* En cours (mission ou import) */
+.s-en_cours {
+  background: var(--jaune-pale);
+  color: var(--nuit);
+}
+
+.s-en_cours::before {
+  background: var(--orange);
+}
+
+/* Gravité d'une anomalie */
+.g-majeure,
+.g-bloquante {
+  color: var(--rouge);
+  font-weight: 700;
+}
+
+.g-mineure {
+  color: var(--nuit);
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--orange);   /* soulignement orange */
+}
+
+.g-info {
+  color: var(--texte-doux);
+}
+
+
+/* ---------------------------------------------------------------------
+   11. Formulaires et filtres
+   --------------------------------------------------------------------- */
+input,
+select,
+textarea {
+  min-height: 40px;
+  padding: 8px 11px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 8px;
+  background: var(--panneau);
+  color: var(--encre);
+  font: inherit;
+  font-size: 14.5px;
+}
+
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: #BFB4C4;
+}
+
+textarea {
+  width: 100%;
+  min-height: 84px;
+}
+
+/* Barre de filtres (liste des soumissions) */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--trait);
+}
+
+.filters label {
+  display: grid;
+  gap: 4px;
+  color: var(--texte-doux);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Formulaire simple sur une colonne (mon compte) */
+.form1 {
+  display: grid;
+  gap: 14px;
+  max-width: 460px;
+}
+
+.form1 label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+
+/* ---------------------------------------------------------------------
+   12. Boutons
+   --------------------------------------------------------------------- */
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--bordure-champ);
+  border-radius: 9px;
+  background: var(--panneau);
+  color: var(--encre);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+
+button:hover:not(:disabled),
+.btn:hover {
+  border-color: var(--nuit);
+}
+
+/* Bouton principal (orange) */
+button.pri,
+.btn.pri {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: var(--nuit);
+  font-weight: 700;
+}
+
+button.pri:hover:not(:disabled),
+.btn.pri:hover {
+  border-color: var(--jaune);
+  background: var(--jaune);
+}
+
+/* Bouton d'action risquée (rejeter, désactiver, clôturer) */
+button.dng {
+  border-color: var(--rouge);
+  color: var(--rouge);
+}
+
+button.dng:hover:not(:disabled) {
+  border-color: var(--rouge);
+  background: var(--rouge-pale);
+}
+
+button.petit {
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 13px;
+}
+
+button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+}
+
+/* Groupe de boutons */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+
+/* ---------------------------------------------------------------------
+   13. Onglets
+   --------------------------------------------------------------------- */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--fond-doux);
+}
+
+.tabs button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--texte-doux);
+}
+
+.tabs button:hover:not(:disabled) {
+  background: #FFFFFF;
+  color: var(--encre);
+}
+
+/* Onglet ouvert */
+.tabs button[aria-selected=true] {
+  background: var(--nuit);
+  color: var(--jaune);
+  font-weight: 700;
+}
+
+
+/* ---------------------------------------------------------------------
+   14. Dossier d'une soumission (infos, carte, photos)
+   --------------------------------------------------------------------- */
+dl.meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12em, 1fr));
+  gap: 14px 22px;
+  margin: 0;
+}
+
+dl.meta dt {
+  color: var(--texte-doux);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+dl.meta dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+/* Texte d'explication sous un bloc */
+.why {
+  margin: 12px 0 0;
+  color: var(--texte-doux);
+  font-size: 13.5px;
+}
+
+/* Schéma « point GPS / zone du site » */
+.carte {
+  display: block;
+  width: 100%;
+  height: 360px;
+  border-radius: 10px;
+  background: var(--fond-doux);
+}
+
+/* Galerie de photos */
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ph {
+  overflow: hidden;
+  border: 1px solid var(--trait);
+  border-radius: 10px;
+  background: var(--fond-doux);
+}
+
+.ph img {
+  display: block;
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  background: var(--trait);
+}
+
+.ph p {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+/* Soumission validée = verrouillée */
+.lock {
+  color: var(--vert);
+  font-weight: 600;
+}
+
+/* Pagination */
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--texte-doux);
+  font-size: 13px;
+}
+
+
+/* ---------------------------------------------------------------------
+   15. Fenêtres de dialogue et messages
+   --------------------------------------------------------------------- */
+.dlg {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  display: none;
+  place-items: center;
+  padding: 16px;
+  background: rgba(36, 28, 45, .55);
+  backdrop-filter: blur(2px);
+}
+
+.dlg.on {
+  display: grid;
+}
+
+.dlg form {
+  display: grid;
+  gap: 14px;
+  width: min(540px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 22px 24px;
+  border-top: 6px solid var(--orange);
+  border-radius: 14px;
+  background: var(--panneau);
+  box-shadow: 0 20px 50px rgba(36, 28, 45, .3);
+}
+
+.dlg label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dlg .actions {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.erreur {
+  margin: 0;
+  color: var(--rouge);
+  font-weight: 600;
+}
+
+/* Message temporaire en bas de l'écran */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 10;
+  max-width: calc(100% - 32px);
+  padding: 11px 18px;
+  border-left: 5px solid var(--jaune);
+  border-radius: 10px;
+  background: var(--nuit);
+  color: #FFFFFF;
+  font-size: 14px;
+  box-shadow: 0 10px 30px rgba(36, 28, 45, .3);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity .2s;
+}
+
+.toast.on {
+  opacity: 1;
+}
+
+.toast.err {
+  border-left-color: #FFFFFF;
+  background: var(--rouge);
+}
+
+/* Encadré d'avertissement (mot de passe temporaire) */
+.alerte {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-left: 5px solid var(--jaune);
+  border-radius: 10px;
+  background: var(--jaune-pale);
+}
+
+/* Mot de passe temporaire affiché une seule fois */
+.secret {
+  padding: 12px 14px;
+  border: 2px dashed var(--orange);
+  border-radius: 10px;
+  background: var(--fond-doux);
+  font-family: Consolas, monospace;
+  font-size: 20px;
+  letter-spacing: .06em;
+  text-align: center;
+  user-select: all;
+}
+
+.chargement {
+  color: var(--texte-doux);
+}
+
+.vide {
+  padding: 18px 0;
+  color: var(--texte-doux);
+  text-align: center;
+}
+
+
+/* ---------------------------------------------------------------------
+   16. Écrans divers (missions)
+   --------------------------------------------------------------------- */
+/* Cadre « Préparation » d'une mission planifiée */
+.liste-prep {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.liste-prep li {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--fond-doux);
+}
+
+/* Membres d'une équipe */
+.membres {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+
+/* ---------------------------------------------------------------------
+   17. Page de connexion
+   --------------------------------------------------------------------- */
+body.connexion {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+/* Partie gauche : présentation */
+.vitrine {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: clamp(28px, 5vw, 64px);
+  background: var(--nuit);
+  color: #FFFFFF;
+}
+
+/* Disque jaune-orange décoratif en bas à droite */
+.vitrine::after {
+  content: "";
+  position: absolute;
+  right: -120px;
+  bottom: -120px;
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--orange) 0, var(--jaune) 60%, transparent 61%);
+  opacity: .9;
+}
+
+.vitrine .brand {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 20px;
+}
+
+.vitrine h2 {
+  position: relative;
+  z-index: 1;
+  max-width: 13em;
+  font-size: clamp(28px, 3.4vw, 42px);
+  line-height: 1.1;
+}
+
+.vitrine h2 em {
+  color: var(--jaune);
+  font-style: normal;
+}
+
+.vitrine ol {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  max-width: 26em;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--texte-menu);
+}
+
+.vitrine li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.vitrine li b {
+  min-width: 1.4em;
+  color: var(--jaune);
+}
+
+.vitrine footer {
+  position: relative;
+  z-index: 1;
+  color: var(--texte-menu-doux);
+  font-size: 12.5px;
+}
+
+/* Partie droite : formulaire */
+.zone {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.carte-login {
+  display: grid;
+  gap: 16px;
+  width: min(400px, 100%);
+  padding: 32px;
+  border-radius: 16px;
+  background: var(--panneau);
+  box-shadow: var(--ombre);
+}
+
+.carte-login h1 {
+  font-size: 24px;
+}
+
+.carte-login label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.carte-login button {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+.info {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 13.5px;
+}
+
+
+/* ---------------------------------------------------------------------
+   18. Petits écrans
+   --------------------------------------------------------------------- */
+
+/* Moins de 1440 px : les panneaux côte à côte passent l'un sous l'autre */
+@media (max-width: 1440px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tablette et téléphone : le menu passe en haut (menu repliable : section 19) */
+@media (max-width: 860px) {
+  body.app {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .side-in {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    padding: 10px 12px;
+  }
+
+  .brand {
+    margin: 0;
+    padding: 0 8px 0 0;
+    border: 0;
+  }
+
+  .brand small {
+    display: none;
+  }
+
+  main {
+    padding: 18px 14px 40px;
+  }
+
+  /* Connexion : la présentation se réduit à un bandeau */
+  body.connexion {
+    grid-template-columns: 1fr;
+  }
+
+  .vitrine {
+    padding: 22px;
+  }
+
+  .vitrine ol,
+  .vitrine footer,
+  .vitrine::after {
+    display: none;
+  }
+
+  .vitrine h2 {
+    margin-top: 14px;
+    font-size: 22px;
+  }
+}
+
+/* Téléphone : tableaux plus serrés */
+@media (max-width: 640px) {
+  table {
+    font-size: 13px;
+  }
+
+  th,
+  td {
+    padding: 7px 5px;
+  }
+}
+
+
+/* ---------------------------------------------------------------------
+   19. Tablette et téléphone (860 px et moins)
+   --------------------------------------------------------------------- */
+@media (max-width: 860px) {
+
+  /* --- Menu repliable : seuls le logo et le bouton « Menu » restent --- */
+  .side-in {
+    padding: 10px 14px;
+  }
+
+  .burger {
+    display: inline-flex;
+    margin-left: auto;
+    min-height: 38px;
+    border-color: var(--nuit-3);
+    background: transparent;
+    color: #FFFFFF;
+  }
+
+  .burger svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+
+  .burger:hover:not(:disabled) {
+    border-color: var(--jaune);
+  }
+
+  .side nav,
+  .side .moi {
+    display: none;
+  }
+
+  /* Menu ouvert : les liens s'empilent sous le logo */
+  .side.ouvert nav {
+    display: flex;
+    flex-direction: column;
+    order: 3;
+    width: 100%;
+    padding-top: 6px;
+  }
+
+  .side.ouvert nav a {
+    padding: 11px 12px;
+    font-size: 15px;
+  }
+
+  .side.ouvert nav a svg {
+    display: block;
+  }
+
+  .side.ouvert .moi {
+    display: grid;
+    order: 4;
+    width: 100%;
+    margin: 6px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--nuit-3);
+  }
+
+  /* --- Tableaux en cartes : une carte par ligne --- */
+  .scroll {
+    overflow: visible;
+  }
+
+  .scroll table,
+  .scroll tbody,
+  .scroll tr,
+  .scroll td {
+    display: block;
+  }
+
+  /* Les titres de colonnes sont repris dans chaque carte : on masque l'en-tête */
+  .scroll thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .scroll tbody tr {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--trait);
+    border-radius: 10px;
+    background: var(--panneau);
+  }
+
+  .scroll tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  /* Chaque cellule : titre de colonne à gauche, valeur à droite */
+  .scroll td {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+    padding: 6px 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .scroll td .valeur {
+    display: block;
+    min-width: 0;
+  }
+
+  .scroll td::before {
+    content: attr(data-label);
+    padding-top: 2px;
+    color: var(--texte-doux);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  /* Première cellule = titre de la carte (référence, code…) */
+  .scroll td:first-child {
+    display: block;
+    margin-bottom: 4px;
+    padding: 2px 0 8px;
+    border-bottom: 1px solid var(--trait);
+    font-size: 15.5px;
+  }
+
+  .scroll td:first-child::before {
+    display: none;
+  }
+
+  /* Cellule sans titre de colonne (boutons d'action) */
+  .scroll td:not([data-label]):not(:first-child) {
+    display: block;
+  }
+
+  /* Ligne cliquable : effet au toucher sur toute la carte */
+  tr.row:hover td {
+    background: transparent;
+  }
+
+  tr.row:hover td:first-child {
+    box-shadow: none;
+  }
+
+  tr.row:hover,
+  tr.row:active {
+    border-color: var(--orange);
+    background: var(--jaune-pale);
+  }
+
+  /* Message « Aucune … » sur toute la largeur */
+  .scroll td[colspan] {
+    display: block;
+  }
+
+  /* --- Barre de décision (Valider / Rejeter) fixée en bas de l'écran --- */
+  .decision .actions {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    justify-content: stretch;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    border-top: 3px solid var(--jaune);
+    background: var(--panneau);
+    box-shadow: 0 -6px 20px rgba(36, 28, 45, .12);
+  }
+
+  .decision .actions button {
+    flex: 1;
+    justify-content: center;
+    min-height: 46px;
+  }
+
+  /* Place libre sous le contenu pour ne pas le cacher derrière la barre */
+  main:has(.decision .actions) {
+    padding-bottom: 96px;
+  }
+
+  .toast {
+    bottom: 84px;
+  }
+
+  /* --- Divers --- */
+  .head .actions {
+    width: 100%;
+  }
+
+  /* Onglets sur une seule ligne, qu'on fait glisser du doigt */
+  .tabs {
+    flex-wrap: nowrap;
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tabs button {
+    flex: none;
+  }
+
+  /* Cellule vide (ex. aucune action possible) : rien à afficher dans la carte */
+  .scroll td.cellule-vide {
+    display: none;
+  }
+
+  .filters label {
+    flex: 1 1 140px;
+  }
+
+  .filters select,
+  .filters input {
+    width: 100%;
+  }
+}
+
+/* Tablette (641 à 860 px) : les cartes se rangent sur deux colonnes */
+@media (min-width: 641px) and (max-width: 860px) {
+  .scroll tbody {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .scroll tbody tr {
+    margin-bottom: 0;
+  }
+}

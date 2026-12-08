@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PHAOS FIELD – Connexion</title>
 <link rel="stylesheet" href="app.css">
-<style>
-body{min-height:100vh;display:grid;place-items:center;background:var(--nuit);padding:16px}
-.carte-login{background:#fff;border-radius:12px;border-top:6px solid var(--jaune);padding:28px;width:min(400px,100%);display:grid;gap:14px}
-.carte-login h1{font-size:26px}.carte-login h1 span{color:var(--orange)}
-.carte-login label{display:grid;gap:4px;font-size:14px}
-.carte-login button{justify-content:center;width:100%}
-.info{margin:0;font-size:13.5px;color:var(--mut)}
-</style>
 </head>
-<body>
+<body class="connexion">
+<section class="vitrine">
+  <div class="brand"><span class="logo" aria-hidden="true">P</span><div>PHAOS <b>FIELD</b><small>Cabinet PHAOS</small></div></div>
+  <div><h2>Collecter. <em>Contrôler.</em> Exploiter.</h2>
+  <ol><li><b>1</b>Les collectes KoboCollect arrivent automatiquement</li><li><b>2</b>7 contrôles qualité signalent les anomalies</li><li><b>3</b>Le superviseur corrige, valide ou rejette</li><li><b>4</b>Les données validées s'exportent en CSV ou JSON</li></ol></div>
+  <footer>Supervision des collectes terrain · Madagascar</footer>
+</section>
+<div class="zone">
 <form class="carte-login" method="post" action="/login">
-  <h1>PHAOS <span>FIELD</span></h1>
-  <p class="info">Supervision des collectes terrain</p>
+  <h1>Connexion</h1>
+  <p class="info">Identifiez-vous avec votre email professionnel.</p>
   <p class="erreur" id="erreur" hidden>Email ou mot de passe incorrect.</p>
   <p class="info" id="deconnecte" hidden>Vous êtes déconnecté.</p>
   <label>Email<input name="email" type="email" autocomplete="username" required autofocus></label>
@@ -25,6 +24,7 @@ body{min-height:100vh;display:grid;place-items:center;background:var(--nuit);pad
   <input type="hidden" name="_csrf" id="csrf">
   <button type="submit" class="pri">Se connecter</button>
 </form>
+</div>
 <script>
 (() => {
   const q = new URLSearchParams(location.search);
