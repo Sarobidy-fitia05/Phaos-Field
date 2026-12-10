@@ -19,6 +19,20 @@ spring:
     properties:
       hibernate:
         default_schema: phaos
+  mail:                            # serveur SMTP pour l'envoi des identifiants (voir EmailService)
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USER}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000  # millisecondes : un SMTP bloqué ne doit pas figer l'application
+          timeout: 5000
+          writetimeout: 5000
 
 kobo:
   base-url: ${KOBO_BASE_URL:https://kf.kobotoolbox.org}
@@ -34,6 +48,9 @@ management:
     web:
       exposure:
         include: health
+  health:
+    mail:
+      enabled: false               # une panne SMTP ne doit pas rendre /actuator/health « DOWN »
 
 logging:
   level:
@@ -45,6 +62,9 @@ phaos:
   admin:
     email: ${PHAOS_ADMIN_EMAIL:}
     mot-de-passe-initial: ${PHAOS_ADMIN_MOT_DE_PASSE_INITIAL:}
+  # Adresse d'expédition des emails envoyés par PHAOS FIELD (identifiants des nouveaux comptes).
+  mail:
+    expediteur: ${MAIL_EXPEDITEUR}
   # Copie des photos des soumissions VALIDÉES dans le Google Drive partagé de PHAOS (voir docs/ARCHIVAGE_DRIVE.md).
   # Le fichier de clé du compte de service reste sur le serveur, jamais dans Git.
   drive:

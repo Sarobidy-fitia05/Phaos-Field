@@ -10,6 +10,9 @@ import mg.phaos.field.commun.ErreurMetier;
 import mg.phaos.field.commun.JournalAudit;
 import mg.phaos.field.commun.JournalAudit.Evenement;
 import mg.phaos.field.commun.Utilisateurs;
+import mg.phaos.field.mail.EmailService;
+import mg.phaos.field.mail.EnvoiEmailException;
+import mg.phaos.field.mail.ModeleEmailIdentifiants;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,8 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Administration des comptes depuis l'application (rôle ADMIN), sans SQL.
  * <ul>
- *   <li>Un compte qui se connecte reçoit un mot de passe TEMPORAIRE, montré une seule fois à l'administrateur
- *       et à changer à la première connexion : personne d'autre que l'utilisateur ne connaît son mot de passe final.</li>
+ *   <li>Un compte qui se connecte reçoit un mot de passe TEMPORAIRE, montré une seule fois à l'administrateur,
+ *       envoyé par email à l'utilisateur quand l'administrateur le confirme, et à changer à la première connexion.</li>
  *   <li>Un enquêteur n'a pas de mot de passe PHAOS FIELD : seulement son identifiant KoboCollect.</li>
  *   <li>On ne supprime jamais un compte : on le désactive (l'historique de ses actions reste lisible).</li>
  *   <li>Le dernier administrateur actif ne peut pas être désactivé ni perdre son rôle.</li>
@@ -41,14 +44,16 @@ public class UtilisateurAdminService {
     private final PasswordEncoder encodeur;
     private final JournalAudit journal;
     private final Utilisateurs utilisateurs;
+    private final EmailService emails;
 
     public UtilisateurAdminService(JdbcTemplate jdbc, TransactionTemplate transaction, PasswordEncoder encodeur,
-                                   JournalAudit journal, Utilisateurs utilisateurs) {
+                                   JournalAudit journal, Utilisateurs utilisateurs, EmailService emails) {
         this.jdbc = jdbc;
         this.transaction = transaction;
         this.encodeur = encodeur;
         this.journal = journal;
         this.utilisateurs = utilisateurs;
+        this.emails = emails;
     }
 
     // ------------------------------------------------------------------ demandes et résultats (immuables)
@@ -64,7 +69,11 @@ public class UtilisateurAdminService {
 
     public record MotDePasseReinitialise(UUID id, String email, String motDePasseTemporaire) {}
 
+    public record IdentifiantsEnvoyes(UUID id, String email) {}
+
     private record CompteLu(String email, String statut, String compteKobo, String role) {}
+
+    private record CompteATransmettre(String nomComplet, String email, String hashMotDePasse, boolean doitChangerMotDePasse) {}
 
     // ------------------------------------------------------------------ lecture
 
@@ -171,6 +180,56 @@ public class UtilisateurAdminService {
                     Map.of("email", compte.email()), idAuteur));
             return new MotDePasseReinitialise(id, compte.email(), temporaire);
         });
+    }
+
+    // ------------------------------------------------------------------ envoyer les identifiants par email
+
+    /**
+     * Envoie par email les identifiants d'un compte dont le mot de passe est encore temporaire.
+     * Volontairement hors transaction : l'appel SMTP est lent et ne doit pas garder de verrou en base.
+     */
+    public IdentifiantsEnvoyes envoyerIdentifiants(UUID id, String motDePasseTemporaire, String auteur) {
+        UUID idAuteur = utilisateurs.idActif(auteur);
+        CompteATransmettre compte = lireCompteATransmettre(id);
+        exigerMotDePasseTemporaireEncoreValide(compte, motDePasseTemporaire);
+        envoyerEmailIdentifiants(compte, motDePasseTemporaire);
+        journal.enregistrer(Evenement.reussite("IDENTIFIANTS_ENVOYES", "utilisateur", id,
+                Map.of("email", compte.email()), idAuteur));
+        return new IdentifiantsEnvoyes(id, compte.email());
+    }
+
+    private CompteATransmettre lireCompteATransmettre(UUID id) {
+        List<CompteATransmettre> comptes = jdbc.query("""
+                SELECT nom, prenom, email, mot_de_passe_hash, doit_changer_mdp
+                FROM phaos.utilisateur WHERE id_utilisateur = ?""",
+                (rs, i) -> new CompteATransmettre(nomComplet(rs.getString("nom"), rs.getString("prenom")),
+                        rs.getString("email"), rs.getString("mot_de_passe_hash"), rs.getBoolean("doit_changer_mdp")),
+                id);
+        return comptes.stream().findFirst()
+                .orElseThrow(() -> ErreurMetier.introuvable("Utilisateur introuvable : " + id));
+    }
+
+    private void exigerMotDePasseTemporaireEncoreValide(CompteATransmettre compte, String motDePasse) {
+        boolean encoreValide = compte.hashMotDePasse() != null
+                && compte.doitChangerMotDePasse()
+                && texteOuNull(motDePasse) != null
+                && encodeur.matches(motDePasse, compte.hashMotDePasse());
+        if (!encoreValide) {
+            throw ErreurMetier.conflit("Ce mot de passe temporaire n'est plus valide pour ce compte : réinitialisez-le");
+        }
+    }
+
+    private void envoyerEmailIdentifiants(CompteATransmettre compte, String motDePasse) {
+        try {
+            emails.envoyer(ModeleEmailIdentifiants.construire(compte.nomComplet(), compte.email(), motDePasse));
+        } catch (EnvoiEmailException e) {
+            throw ErreurMetier.serviceExterneIndisponible("L'email n'a pas pu être envoyé à " + compte.email()
+                    + ". Transmettez le mot de passe par un autre canal ou vérifiez la configuration email.");
+        }
+    }
+
+    private static String nomComplet(String nom, String prenom) {
+        return (nom + " " + (prenom == null ? "" : prenom)).trim();
     }
 
     // ------------------------------------------------------------------ outils

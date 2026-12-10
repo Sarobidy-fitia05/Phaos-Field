@@ -33,6 +33,11 @@ public final class ErreurMetier extends RuntimeException {
         return new ErreurMetier(HttpStatus.CONFLICT, message);
     }
 
+    /** 502 : un service externe dont dépend l'action (serveur d'email, Kobo…) n'a pas répondu correctement. */
+    public static ErreurMetier serviceExterneIndisponible(String message) {
+        return new ErreurMetier(HttpStatus.BAD_GATEWAY, message);
+    }
+
     /** Vérifie qu'un champ texte est renseigné, et le renvoie sans espaces autour. */
     public static String exigerTexte(String valeur, String nomDuChamp) {
         if (valeur == null || valeur.isBlank()) {

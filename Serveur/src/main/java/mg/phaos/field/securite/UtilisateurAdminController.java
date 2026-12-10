@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.UUID;
 import mg.phaos.field.securite.UtilisateurAdminService.CompteCree;
 import mg.phaos.field.securite.UtilisateurAdminService.CompteModifie;
+import mg.phaos.field.securite.UtilisateurAdminService.IdentifiantsEnvoyes;
 import mg.phaos.field.securite.UtilisateurAdminService.ModificationCompte;
 import mg.phaos.field.securite.UtilisateurAdminService.MotDePasseReinitialise;
 import mg.phaos.field.securite.UtilisateurAdminService.NouveauCompte;
@@ -20,9 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Réservé au rôle ADMIN (voir SecuriteConfig). Les erreurs sont traitées par GestionnaireErreurs.
  * GET  /api/admin/utilisateurs
- * POST /api/admin/utilisateurs                       {"nom","prenom","email","role","compteKobo"}
- * PUT  /api/admin/utilisateurs/{id}                  {"role","statut","compteKobo"}   (champs facultatifs)
- * POST /api/admin/utilisateurs/{id}/reinitialiser    (aucun body)
+ * POST /api/admin/utilisateurs                              {"nom","prenom","email","role","compteKobo"}
+ * PUT  /api/admin/utilisateurs/{id}                         {"role","statut","compteKobo"}   (champs facultatifs)
+ * POST /api/admin/utilisateurs/{id}/reinitialiser           (aucun body)
+ * POST /api/admin/utilisateurs/{id}/envoyer-identifiants    {"motDePasseTemporaire"}
  */
 @RestController
 @RequestMapping("/api/admin/utilisateurs")
@@ -33,6 +35,8 @@ public class UtilisateurAdminController {
     public UtilisateurAdminController(UtilisateurAdminService service) {
         this.service = service;
     }
+
+    public record DemandeEnvoiIdentifiants(String motDePasseTemporaire) {}
 
     @GetMapping
     public List<Map<String, Object>> liste() {
@@ -52,5 +56,11 @@ public class UtilisateurAdminController {
     @PostMapping("/{id}/reinitialiser")
     public MotDePasseReinitialise reinitialiser(@PathVariable UUID id, Authentication auth) {
         return service.reinitialiser(id, auth.getName());
+    }
+
+    @PostMapping("/{id}/envoyer-identifiants")
+    public IdentifiantsEnvoyes envoyerIdentifiants(@PathVariable UUID id, @RequestBody DemandeEnvoiIdentifiants demande,
+                                                   Authentication auth) {
+        return service.envoyerIdentifiants(id, demande.motDePasseTemporaire(), auth.getName());
     }
 }

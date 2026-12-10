@@ -69,3 +69,6 @@ L'application refuse de désactiver le dernier administrateur actif.
 - [ ] Rotation des secrets que la personne connaissait (section 5)
 - [ ] Compte PHAOS FIELD de la personne désactivé ; accès retirés sur Kobo, Neon, GitHub et l'hébergeur
 - [ ] Documentation remise : manuel d'utilisation, ce document, README, dossier de conception
+
+
+
